@@ -1,0 +1,39 @@
+# Builds the browser emulator (the real screen code with fake hardware) and
+# publishes it on GitHub Pages: https://<user>.github.io/<repo>/
+name: Emulator
+
+on:
+  push:
+    branches: [main]
+    paths: ["main/**", "emulator/**", "CMakeLists.txt", ".github/workflows/emulator.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: emulator
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: LVGL 9.3 (same version as the firmware)
+        run: git clone -q --depth 1 -b v9.3.0 https://github.com/lvgl/lvgl.git /tmp/lvgl
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+      - name: Build
+        run: |
+          emulator/build.sh /tmp/lvgl
+          grep -oP 'PROJECT_VER "\K[^"]+' CMakeLists.txt > emulator/out/version.txt
+          touch emulator/out/.nojekyll
+          ls -la emulator/out
+      - name: Publish on GitHub Pages (gh-pages branch)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: emulator/out
+          force_orphan: true
