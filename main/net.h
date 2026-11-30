@@ -29,3 +29,7 @@ void net_apply_hostname(void);
 
 /* Blocking Wi-Fi scan. Returns number of records written. */
 int net_scan(wifi_ap_record_t *recs, int max);
+
+/* Open (10 min) / close the setup hotspot from the clock's Wi-Fi setup screen.
+   The current Wi-Fi stays connected meanwhile. */
+void net_wifi_setup(bool open);

@@ -736,10 +736,19 @@ static esp_err_t h_radio(httpd_req_t *req)
     return send_json(req, r);
 }
 
+/* Unknown pages go to the dashboard. A phone on the setup hotspot checking for
+   a captive portal (generate_204, hotspot-detect.html, ...) asks for another
+   host: send it to the clock, so it opens the setup page by itself. */
 static esp_err_t h_404(httpd_req_t *req, httpd_err_code_t err)
 {
+    char host[64] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    net_status_t ns;
+    net_get_status(&ns);
+    bool ours = !host[0] || strstr(host, ".local") || !strncmp(host, "192.168.4.1", 11) ||
+                (ns.sta_ip[0] && !strncmp(host, ns.sta_ip, strlen(ns.sta_ip)));
     httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "/");
+    httpd_resp_set_hdr(req, "Location", ours ? "/" : "http://192.168.4.1/");
     return httpd_resp_send(req, NULL, 0);
 }
 

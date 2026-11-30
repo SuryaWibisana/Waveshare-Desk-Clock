@@ -32,7 +32,8 @@ The order, which pages are shown and the start page can be changed in the dashbo
 - **Auto-rotate** with the built-in QMI8658 motion sensor. You can also pick a fixed 0/90/180/270° rotation.
 - **Custom chime:** put `chime.wav` on a microSD card to replace the built-in chime.
 - **Web dashboard** at `http://deskclock.local` or the device IP, for every setting.
-- A **setup hotspot** opens when no Wi-Fi is configured.
+- A **setup hotspot** opens when no Wi-Fi is configured. **Quick settings → Wi-Fi setup** shows a QR code: scan it with the phone camera to join the hotspot, and the phone opens the setup page by itself (captive portal).
+- **Quick settings → Shut down** (tap twice) and **Factory reset** (tap 3 times).
 - **Remembers the time** (v1.5): after a restart the time is exact straight away. After a power-off it shows an estimate in amber ("Time not synced yet") until the internet time arrives. Alarms and announcements wait for a trusted time.
 - **Internet radio** (v1.5): Radio page with station ◀ ▶, Play/Stop, volume and a 15/30/60 min sleep timer. 4 stations editable in the dashboard (MP3 streams). A station can also be an alarm sound (falls back to the chime).
 - **World & events page** (v1.5): 3 world clocks and up to 6 countdowns (one-time or yearly). The nearest event shows on the clock page.
@@ -103,8 +104,9 @@ The **first** install of this version must be over USB, because the flash layout
 | MINUS (left) | Previous page, **snooze** while ringing |
 | PLUS (right) | Next page, **snooze** while ringing |
 | PLUS hold 10 s | Factory reset |
-| PWR (middle) short | Screen off / on, **stops a ringing alarm** |
-| PWR hold 2 s | Power off (on battery) |
+| PWR (middle) short | Home page (your start page); on a dark screen it only wakes it. **Stops a ringing alarm** |
+| PWR hold 3 s | Screen off (a hint on screen shows what releasing will do) |
+| PWR hold 6 s | Shut down (battery: power off; USB: deep sleep until PWR is pressed) |
 
 The MINUS/PLUS directions can be swapped in the dashboard.
 

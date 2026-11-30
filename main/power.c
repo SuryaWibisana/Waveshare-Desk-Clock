@@ -8,6 +8,12 @@
 #include "freertos/idf_additions.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
+#include "display.h"
+#include "clocksave.h"
+#include "radio.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
@@ -193,4 +199,45 @@ void power_eta_text(const battery_t *b, char *buf, int len)
     buf[0] = 0;
     if (b->on_battery && b->eta_min >= 0) fmt_dur(b->eta_min, buf, len, "~", " left");
     else if (b->charging && b->full_min >= 0) fmt_dur(b->full_min, buf, len, "full in ~", "");
+}
+
+/* Switch off. On battery: release the power latch, the board loses power.
+   On USB the board can't cut its own power, so it sleeps instead (screen,
+   sound and Wi-Fi off) until PWR is pressed - that looks and works like off. */
+void power_shutdown(void)
+{
+    ESP_LOGW(TAG, "Shutdown");
+    radio_stop();
+    clocksave_flush();                       /* remember the time for next power-on */
+    display_set_brightness(0);
+    gpio_set_level(PIN_PA_CTRL, 0);          /* amplifier off */
+    gpio_set_level(PIN_BAT_HOLD, 0);         /* on battery: power is gone after this */
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    /* still running: USB power. Wait until PWR is released, then deep sleep. */
+    for (int i = 0; i < 300 && gpio_get_level(PIN_BTN_PWR) == 0; i++) vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(200));
+
+    /* keep the backlight, amplifier and power latch low while asleep
+       (unplugging USB then really switches the clock off) */
+    gpio_set_level(PIN_LCD_BL, 0);
+    gpio_hold_en(PIN_LCD_BL);
+    gpio_hold_en(PIN_PA_CTRL);
+    gpio_hold_en(PIN_BAT_HOLD);
+    gpio_deep_sleep_hold_en();
+
+    rtc_gpio_pullup_en(PIN_BTN_PWR);
+    rtc_gpio_pulldown_dis(PIN_BTN_PWR);
+    esp_sleep_enable_ext0_wakeup(PIN_BTN_PWR, 0);   /* PWR pressed = wake up (a fresh start) */
+    esp_deep_sleep_start();
+}
+
+/* undo the sleep pin holds after waking from a USB "power off" */
+void power_release_holds(void)
+{
+    gpio_hold_dis(PIN_LCD_BL);
+    gpio_hold_dis(PIN_PA_CTRL);
+    gpio_hold_dis(PIN_BAT_HOLD);
+    gpio_deep_sleep_hold_dis();
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) rtc_gpio_deinit(PIN_BTN_PWR);
 }

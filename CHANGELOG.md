@@ -5,6 +5,31 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.6.0 – 2026-11-30
+
+### New
+- **Middle button (PWR):**
+  - **Short press:** goes to the home page (the start page from the dashboard, Clock by default). On a dark screen it only wakes it. It still stops a ringing alarm and silences announcements.
+  - **Hold 3 s:** screen off.
+  - **Hold 6 s:** shut down.
+  - While you hold it, a box shows what releasing will do, with a countdown to shutdown.
+- **Shutdown also works on USB power:** the clock goes into deep sleep (screen, sound, Wi-Fi off) and PWR starts it again. On battery it's a real power-off as before. Unplugging USB while it's asleep switches it fully off.
+- **Quick settings: new Shut down and Factory reset buttons** under Restart.
+  - Shut down needs **2 taps**; Factory reset needs **3 taps** (each within 5 s).
+  - Factory reset erases all settings and keeps the firmware.
+- **Wi-Fi setup with a QR code:** quick settings → **Wi-Fi setup**.
+  - Scan the code with the phone camera to join the clock's hotspot. The phone then opens the setup page by itself (captive portal), so there's no need to type 192.168.4.1.
+  - Your current Wi-Fi stays connected. The hotspot closes when you press Close, or after 10 minutes.
+  - On a first start without Wi-Fi the QR screen opens by itself.
+
+### Changed
+- Holding PWR for 2 s no longer powers off (now 6 s, with the countdown).
+
+### Build note
+- New options in `sdkconfig.defaults` (QR code, PSRAM buffers). **Delete your `sdkconfig` file once** before building, so they are picked up.
+
+---
+
 ## v1.5.1 – 2026-11-29
 
 ### Fixed

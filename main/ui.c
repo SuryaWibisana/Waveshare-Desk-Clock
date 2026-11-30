@@ -119,6 +119,11 @@ static lv_obj_t *n_val[NI_COUNT];
 void ui_settings_changed(void) { s_dirty = true; }
 void ui_show_info(void)        { s_info_until = esp_timer_get_time() + INFO_SHOW_US; s_last_sec = -1; }
 void ui_toggle_screen(void)    { s_screen_off = !s_screen_off; }
+void ui_screen_off(void)       { s_screen_off = true; }
+static volatile int s_pwr_short;            /* 1 = wake only, 2 = go to the start page */
+static volatile int s_hold_ms;              /* PWR hold hint, -1 = switching off */
+void ui_pwr_short(bool was_dark) { s_pwr_short = was_dark ? 1 : 2; }
+void ui_pwr_hold(int held_ms)    { s_hold_ms = held_ms; }
 void ui_page_step(int dir)     { s_page_req += dir; }
 void ui_note_activity(void)    { s_activity_us = esp_timer_get_time(); }
 
@@ -1097,6 +1102,151 @@ static void q_face_cb(lv_event_t *e)
 static void q_test_cb(lv_event_t *e) { audio_announce_now(); }
 static void q_alarm_cb(lv_event_t *e) { alarm_test(); }
 
+/* shut down (2 taps) / factory reset (3 taps): each tap within 5 s of the last */
+typedef struct {
+    lv_obj_t   *lbl;
+    const char *base;
+    int         taps_needed, taps;
+    int64_t     until;
+} confirm_t;
+static confirm_t q_off, q_reset;
+
+static void q_confirm_cb(lv_event_t *e)
+{
+    confirm_t *c = lv_event_get_user_data(e);
+    int64_t now = esp_timer_get_time();
+    if (now > c->until) c->taps = 0;
+    c->taps++;
+    c->until = now + 5000000;
+    int left = c->taps_needed - c->taps;
+    if (left > 0) {
+        if (c == &q_off) lv_label_set_text(c->lbl, LV_SYMBOL_WARNING "  Sure? Tap again");
+        else lv_label_set_text_fmt(c->lbl, LV_SYMBOL_WARNING "  Erase all? Tap %d more", left);
+        return;
+    }
+    if (c == &q_off) {
+        lv_label_set_text(c->lbl, "Switching off...");
+        lv_refr_now(NULL);
+        power_shutdown();
+    } else {
+        lv_label_set_text(c->lbl, "Erasing...");
+        lv_refr_now(NULL);
+        settings_reset();
+        esp_restart();
+    }
+}
+
+static void confirm_tick(confirm_t *c)
+{
+    if (c->taps && esp_timer_get_time() > c->until) {
+        c->taps = 0;
+        lv_label_set_text(c->lbl, c->base);
+    }
+}
+
+/* ---- Wi-Fi setup screen: QR code that joins the setup hotspot ---- */
+static lv_obj_t *s_wifi_ov, *s_wifi_qr, *s_wifi_txt;
+
+static void wifi_setup_close_cb(lv_event_t *e)
+{
+    lv_obj_add_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN);
+    net_wifi_setup(false);
+}
+
+static void wifi_setup_open(void)
+{
+    net_status_t ns;
+    net_get_status(&ns);
+    net_wifi_setup(true);
+    char b[160];
+#if LV_USE_QRCODE
+    snprintf(b, sizeof(b), "WIFI:T:WPA;S:%s;P:%s;;", ns.ap_ssid, SETUP_AP_PASS);
+    lv_qrcode_update(s_wifi_qr, b, strlen(b));
+#endif
+    snprintf(b, sizeof(b), "%s  /  %s\nthen open 192.168.4.1", ns.ap_ssid, SETUP_AP_PASS);
+    lv_label_set_text(s_wifi_txt, b);
+    lv_obj_remove_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN);
+    ui_note_activity();
+}
+
+static void q_wifi_cb(lv_event_t *e) { wifi_setup_open(); }
+
+static void create_wifi_overlay(void)
+{
+    s_wifi_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_wifi_ov);
+    lv_obj_set_size(s_wifi_ov, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_wifi_ov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_wifi_ov, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_wifi_ov, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t *t = label(s_wifi_ov, &lv_font_montserrat_14, 0xFFFFFF);
+    lv_label_set_text(t, LV_SYMBOL_WIFI "  Scan to join the clock");
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 4);
+#if LV_USE_QRCODE
+    s_wifi_qr = lv_qrcode_create(s_wifi_ov);
+    lv_qrcode_set_size(s_wifi_qr, 128);
+    lv_qrcode_set_dark_color(s_wifi_qr, lv_color_black());
+    lv_qrcode_set_light_color(s_wifi_qr, lv_color_white());
+    lv_obj_set_style_border_color(s_wifi_qr, lv_color_white(), 0);
+    lv_obj_set_style_border_width(s_wifi_qr, 6, 0);           /* quiet zone */
+    lv_obj_align(s_wifi_qr, LV_ALIGN_TOP_MID, 0, 26);
+#endif
+    s_wifi_txt = label(s_wifi_ov, &lv_font_montserrat_14, COLOR_DIM);
+    lv_obj_set_style_text_align(s_wifi_txt, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_wifi_txt, LV_ALIGN_BOTTOM_MID, 0, -40);
+
+    lv_obj_t *cb = button(s_wifi_ov, "Close", wifi_setup_close_cb, NULL);
+    lv_obj_set_size(cb, 110, 34);
+    lv_obj_align(cb, LV_ALIGN_BOTTOM_MID, 0, -2);
+}
+
+/* ---- PWR hold hint ---- */
+static lv_obj_t *s_hold_box, *s_hold_lbl, *s_hold_bar;
+
+static void create_hold_hint(void)
+{
+    s_hold_box = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(s_hold_box, 210, 96);
+    lv_obj_center(s_hold_box);
+    lv_obj_set_style_bg_color(s_hold_box, lv_color_hex(0x181B22), 0);
+    lv_obj_set_style_border_color(s_hold_box, lv_color_hex(0x3A404C), 0);
+    lv_obj_set_style_radius(s_hold_box, 14, 0);
+    lv_obj_set_style_pad_all(s_hold_box, 10, 0);
+    lv_obj_remove_flag(s_hold_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_hold_box, LV_OBJ_FLAG_HIDDEN);
+    s_hold_lbl = label(s_hold_box, &lv_font_montserrat_14, 0xFFFFFF);
+    lv_obj_set_width(s_hold_lbl, LV_PCT(100));
+    lv_obj_set_style_text_align(s_hold_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_hold_lbl, LV_ALIGN_TOP_MID, 0, 0);
+    s_hold_bar = lv_bar_create(s_hold_box);
+    lv_obj_set_size(s_hold_bar, LV_PCT(100), 8);
+    lv_obj_align(s_hold_bar, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_bar_set_range(s_hold_bar, 0, 6000);
+}
+
+static void update_hold_hint(void)
+{
+    int ms = s_hold_ms;
+    show(s_hold_box, ms != 0);
+    if (!ms) return;
+    char b[64];
+    uint32_t col = COLOR_ACCENT;
+    if (ms < 0) {
+        snprintf(b, sizeof(b), LV_SYMBOL_POWER "  Switching off...");
+        col = COLOR_WARN;
+        ms = 6000;
+    } else if (ms < 3000) {
+        snprintf(b, sizeof(b), "Keep holding\n3 s = screen off\n6 s = shut down");
+    } else {
+        snprintf(b, sizeof(b), "Release: screen off\nKeep holding: off in %d", (6000 - ms + 999) / 1000);
+        col = COLOR_WARN;
+    }
+    set_text_if(s_hold_lbl, b);
+    lv_bar_set_value(s_hold_bar, ms, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(s_hold_bar, lv_color_hex(col), LV_PART_INDICATOR);
+}
+
 /* restart needs a second tap within 3 s */
 static lv_obj_t *q_restart_lbl;
 static int64_t q_restart_armed_until;
@@ -1175,10 +1325,27 @@ static void create_settings_page(lv_obj_t *t)
     lv_obj_t *ab = button(t, LV_SYMBOL_BELL "  Test alarm", q_alarm_cb, NULL);
     lv_obj_set_size(ab, LV_PCT(100), 46);
 
-    lv_obj_t *rb = button(t, LV_SYMBOL_POWER "  Restart", q_restart_cb, NULL);
+    lv_obj_t *wb = button(t, LV_SYMBOL_WIFI "  Wi-Fi setup", q_wifi_cb, NULL);
+    lv_obj_set_size(wb, LV_PCT(100), 46);
+
+    lv_obj_t *rb = button(t, LV_SYMBOL_REFRESH "  Restart", q_restart_cb, NULL);
     lv_obj_set_size(rb, LV_PCT(100), 46);
     lv_obj_set_style_bg_color(rb, lv_color_hex(0x5A1F1F), 0);
     q_restart_lbl = lv_obj_get_child(rb, 0);
+
+    q_off.base = LV_SYMBOL_POWER "  Shut down";
+    q_off.taps_needed = 2;
+    lv_obj_t *ob = button(t, q_off.base, q_confirm_cb, &q_off);
+    lv_obj_set_size(ob, LV_PCT(100), 46);
+    lv_obj_set_style_bg_color(ob, lv_color_hex(0x5A1F1F), 0);
+    q_off.lbl = lv_obj_get_child(ob, 0);
+
+    q_reset.base = LV_SYMBOL_TRASH "  Factory reset";
+    q_reset.taps_needed = 3;
+    lv_obj_t *fb = button(t, q_reset.base, q_confirm_cb, &q_reset);
+    lv_obj_set_size(fb, LV_PCT(100), 46);
+    lv_obj_set_style_bg_color(fb, lv_color_hex(0x8C1C1C), 0);
+    q_reset.lbl = lv_obj_get_child(fb, 0);
 
     lv_obj_t *ver = label(t, &lv_font_montserrat_14, COLOR_DIM);
     lv_label_set_text_fmt(ver, "Desk Clock v%s", esp_app_get_description()->version);
@@ -1659,6 +1826,7 @@ static void update_brightness(const struct tm *tm, bool valid)
             s_timed_out = false;
         }
     }
+    if (s_hold_ms && target < 30) target = 30;          /* PWR hold hint must be readable */
     if (target != display_get_brightness()) display_set_brightness(target);
     if (s_wake_catch) {
         bool dark = target == 0;
@@ -2053,9 +2221,32 @@ static void tick_cb(lv_timer_t *t)
     static int sens_div;
     if (current_page() == PG_SENSORS && ++sens_div % 2 == 0) update_sensors_page();
 
+    confirm_tick(&q_off);
+    confirm_tick(&q_reset);
+    update_hold_hint();
+    if (alarm_is_ringing() && !lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN)) wifi_setup_close_cb(NULL);
+    int ps = s_pwr_short;
+    if (ps) {
+        s_pwr_short = 0;
+        if (ps == 1 || s_screen_off || s_timed_out) {            /* dark: only wake */
+            s_screen_off = false;
+            s_timed_out = false;
+            s_wake_until = esp_timer_get_time() + 10LL * 1000 * 1000;
+        } else {
+            if (!lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN)) wifi_setup_close_cb(NULL);
+            goto_page(s_cfg.start_page, true);
+        }
+    }
+    {   /* first start without Wi-Fi: show the QR setup screen once */
+        static bool auto_shown;
+        net_status_t ns;
+        net_get_status(&ns);
+        if (!auto_shown && ns.ap_active && !s_cfg.ssid[0]) { auto_shown = true; wifi_setup_open(); }
+    }
+
     if (q_restart_armed_until && esp_timer_get_time() > q_restart_armed_until) {
         q_restart_armed_until = 0;
-        lv_label_set_text(q_restart_lbl, LV_SYMBOL_POWER "  Restart");
+        lv_label_set_text(q_restart_lbl, LV_SYMBOL_REFRESH "  Restart");
     }
 
     time_t now = time(NULL);
@@ -2144,6 +2335,9 @@ void ui_init(void)
     s_dirty = false;
     goto_page(s_cfg.start_page, false);
     update_dots();
+    create_wifi_overlay();
+    create_hold_hint();
+
     /* created last so it sits above everything on the top layer */
     s_wake_catch = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_wake_catch);

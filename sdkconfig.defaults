@@ -61,3 +61,6 @@ CONFIG_LV_USE_CUSTOM_MALLOC=y
 # OTA safety: a new firmware must confirm itself (see main/health.c),
 # otherwise the bootloader returns to the previous version.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# QR code on the Wi-Fi setup screen
+CONFIG_LV_USE_QRCODE=y

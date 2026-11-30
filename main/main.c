@@ -47,6 +47,7 @@ static void power_hold(void)
 
 void app_main(void)
 {
+    power_release_holds();  /* after a USB "power off" (deep sleep) */
     power_hold();
 
     esp_err_t err = nvs_flash_init();

@@ -22,3 +22,8 @@ int power_history(float *out, int max);
 
 /* "~7 h left" / "full in ~1 h" / "" (no estimate yet) */
 void power_eta_text(const battery_t *b, char *buf, int len);
+
+/* Switch off (battery: real power-off; USB: deep sleep, PWR wakes it). Doesn't return. */
+void power_shutdown(void);
+/* Call early at boot: releases the pin holds left by a USB power-off. */
+void power_release_holds(void);
