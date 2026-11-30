@@ -34,6 +34,8 @@ The order, which pages are shown and the start page can be changed in the dashbo
 - **Web dashboard** at `http://deskclock.local` or the device IP, for every setting.
 - A **setup hotspot** opens when no Wi-Fi is configured. **Quick settings → Wi-Fi setup** shows a QR code: scan it with the phone camera to join the hotspot, and the phone opens the setup page by itself (captive portal).
 - **Quick settings → Shut down** (tap twice) and **Factory reset** (tap 3 times).
+- **Quick settings → Touch calibration** if taps land beside buttons.
+- **Device log** in the dashboard: starts, crashes (with a crash report), rollbacks, Wi-Fi and every warning.
 - **Remembers the time** (v1.5): after a restart the time is exact straight away. After a power-off it shows an estimate in amber ("Time not synced yet") until the internet time arrives. Alarms and announcements wait for a trusted time.
 - **Internet radio** (v1.5): Radio page with station ◀ ▶, Play/Stop, volume and a 15/30/60 min sleep timer. 4 stations editable in the dashboard (MP3 streams). A station can also be an alarm sound (falls back to the chime).
 - **World & events page** (v1.5): 3 world clocks and up to 6 countdowns (one-time or yearly). The nearest event shows on the clock page.

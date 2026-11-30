@@ -37,6 +37,7 @@ jobs:
           mkdir out
           sudo cp build/desk_clock.bin "out/desk_clock_v${VER}_ota.bin"
           sudo cp build/merged.bin "out/desk_clock_v${VER}_merged.bin"
+          sudo cp build/desk_clock.elf "out/desk_clock_v${VER}.elf"   # for reading crash reports
           sudo chown -R "$USER" out
 
       # two separate downloads, one per way of installing
@@ -56,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest out/*.bin --prerelease --target "$GITHUB_SHA" \
+          gh release create latest out/*.bin out/*.elf --prerelease --target "$GITHUB_SHA" \
             --title "Latest build (v${{ steps.ver.outputs.ver }})" \
             --notes "Built automatically from the newest code. OTA: install *_ota.bin from the dashboard (Firmware update). USB: flash *_merged.bin at 0x0 (erases settings)."
 
@@ -64,5 +65,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: out/*.bin
+          files: |
+            out/*.bin
+            out/*.elf
           generate_release_notes: true

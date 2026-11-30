@@ -26,6 +26,7 @@
 #include "health.h"
 #include "clocksave.h"
 #include "radio.h"
+#include "eventlog.h"
 #include "mic.h"
 #include "esp_heap_caps.h"
 #include "net.h"
@@ -59,6 +60,7 @@ void app_main(void)
 
     settings_init();
     clocksave_boot();      /* time from before a restart (exact) or power-off (estimate) */
+    elog_init();           /* device log (kept across restarts / crashes) */
     bool safe = health_boot();
 
     /* 1. essentials first, so the dashboard (and firmware update) always works */

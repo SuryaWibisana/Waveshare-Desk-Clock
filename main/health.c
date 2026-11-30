@@ -7,12 +7,14 @@
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
+#include "eventlog.h"
 
 static const char *TAG = "health";
 
 #define CRASH_LIMIT        3
 #define STABLE_US          (120LL * 1000 * 1000)   /* boot counts as good after 2 min */
-#define CONFIRM_US         (90LL * 1000 * 1000)    /* new firmware confirmed after 90 s */
+#define CONFIRM_MIN_US     (20LL * 1000 * 1000)    /* new firmware confirmed once the dashboard runs, after 20 s */
+#define CONFIRM_MAX_US     (90LL * 1000 * 1000)    /* ... or rolled back if it still doesn't after 90 s */
 #define LOW_MEM_BYTES      (12 * 1024)
 #define CHECK_PERIOD_US    (5LL * 1000 * 1000)
 #define MAGIC              0xC10C5AFEu
@@ -42,7 +44,9 @@ bool health_boot(void)
     else if (r == ESP_RST_POWERON) s_crashes = 0;
 
     s_safe = s_crashes >= CRASH_LIMIT;
-    if (s_safe) ESP_LOGE(TAG, "SAFE MODE after %lu crashes in a row", (unsigned long)s_crashes);
+    if (s_safe) {
+        ESP_LOGE(TAG, "SAFE MODE after %lu crashes in a row", (unsigned long)s_crashes);
+    }
     else if (s_crashes) ESP_LOGW(TAG, "Restarted after a crash (%lu in a row)", (unsigned long)s_crashes);
     return s_safe;
 }
@@ -64,23 +68,42 @@ static void check_cb(void *arg)
         ESP_LOGI(TAG, "Stable - crash counter cleared");
     }
 
-    if (!s_confirmed_done && up >= CONFIRM_US) {
-        s_confirmed_done = true;
-        if (ota_pending()) {
-            if (web_server_running() && !s_safe) {
-                esp_ota_mark_app_valid_cancel_rollback();
-                ESP_LOGI(TAG, "New firmware confirmed");
-            } else {
-                ESP_LOGE(TAG, "New firmware unhealthy (web %s) - rolling back",
-                         web_server_running() ? "up" : "down");
-                esp_ota_mark_app_invalid_rollback_and_reboot();
-            }
+    if (!s_confirmed_done && up >= CONFIRM_MIN_US) {
+        bool good = web_server_running() && !s_safe;
+        if (!ota_pending()) {
+            s_confirmed_done = true;
+        } else if (good) {
+            s_confirmed_done = true;
+            esp_ota_mark_app_valid_cancel_rollback();
+            elog("New firmware confirmed (dashboard up after %lld s)", up / 1000000);
+        } else if (up >= CONFIRM_MAX_US) {
+            s_confirmed_done = true;
+            ESP_LOGE(TAG, "New firmware unhealthy (%s) - rolling back",
+                     s_safe ? "safe mode after crashes" : "dashboard didn't start");
+            esp_ota_mark_app_invalid_rollback_and_reboot();
         }
     }
 }
 
+/* A restart / shut-down the user asks for is not a failure of new firmware:
+   confirm it first (if it runs fine), or the bootloader would roll it back. */
+void health_user_restart(const char *why)
+{
+    elog("%s", why);
+    if (ota_pending() && web_server_running() && !s_safe) {
+        esp_ota_mark_app_valid_cancel_rollback();
+        elog("New firmware confirmed before the %s", "restart");
+    }
+}
+
+static void on_restart(void)
+{
+    if (ota_pending() && web_server_running() && !s_safe) esp_ota_mark_app_valid_cancel_rollback();
+}
+
 void health_start(void)
 {
+    esp_register_shutdown_handler(on_restart);   /* every software restart */
     const esp_timer_create_args_t a = { .callback = check_cb, .name = "health" };
     esp_timer_create(&a, &s_timer);
     esp_timer_start_periodic(s_timer, CHECK_PERIOD_US);

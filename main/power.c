@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "health.h"
 #include "esp_attr.h"
 #include "power.h"
 #include "board.h"
@@ -206,7 +207,7 @@ void power_eta_text(const battery_t *b, char *buf, int len)
    sound and Wi-Fi off) until PWR is pressed - that looks and works like off. */
 void power_shutdown(void)
 {
-    ESP_LOGW(TAG, "Shutdown");
+    health_user_restart("Shut down");
     radio_stop();
     clocksave_flush();                       /* remember the time for next power-on */
     display_set_brightness(0);

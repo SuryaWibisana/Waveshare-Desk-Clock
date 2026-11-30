@@ -150,6 +150,23 @@ static void touch_init(void)
  * When rotation mirrors the row order, the visible window moves by 80 rows,
  * so compensate with a gap. (esp_lvgl_port has already set swap/mirror.)
  */
+/* Touch correction: the offset is added to the raw touch point (before LVGL
+   rotates it), so it stays right whichever way the clock is turned. */
+static lv_indev_read_cb_t s_touch_orig;
+static volatile int s_tdx, s_tdy;
+
+static void touch_read_wrap(lv_indev_t *in, lv_indev_data_t *d)
+{
+    s_touch_orig(in, d);
+    if (d->state == LV_INDEV_STATE_PRESSED && (s_tdx || s_tdy)) {
+        int x = d->point.x + s_tdx, y = d->point.y + s_tdy;
+        d->point.x = x < 0 ? 0 : x > LCD_H_RES - 1 ? LCD_H_RES - 1 : x;
+        d->point.y = y < 0 ? 0 : y > LCD_V_RES - 1 ? LCD_V_RES - 1 : y;
+    }
+}
+
+void display_touch_offset(int dx, int dy) { s_tdx = dx; s_tdy = dy; }
+
 static void rotation_changed_cb(lv_event_t *e)
 {
     int x_gap = 0, y_gap = 0;
@@ -207,7 +224,11 @@ esp_err_t display_init(void)
             .disp   = s_disp,
             .handle = s_touch,
         };
-        lvgl_port_add_touch(&touch_cfg);
+        lv_indev_t *in = lvgl_port_add_touch(&touch_cfg);
+        if (in) {
+            s_touch_orig = lv_indev_get_read_cb(in);
+            lv_indev_set_read_cb(in, touch_read_wrap);
+        }
     }
 
     ESP_LOGI(TAG, "Display ready (touch: %s)", s_touch ? "yes" : "no");

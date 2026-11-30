@@ -64,3 +64,10 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # QR code on the Wi-Fi setup screen
 CONFIG_LV_USE_QRCODE=y
+
+# Device log kept in PSRAM across restarts and crashes
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
+# Crash report (core dump) to flash, shown in the device log after the restart.
+# Needs the "coredump" partition: only present after a USB flash with the new partition table.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y

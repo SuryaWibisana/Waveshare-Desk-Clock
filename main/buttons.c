@@ -1,4 +1,5 @@
 #include "buttons.h"
+#include "health.h"
 #include "board.h"
 #include "ui.h"
 #include "display.h"
@@ -110,6 +111,7 @@ static void btn_task(void *arg)
             break;
         case 2:
             ESP_LOGW(TAG, "Factory reset");
+            health_user_restart("Factory reset (PLUS held 10 s)");
             settings_reset();
             esp_restart();
             break;

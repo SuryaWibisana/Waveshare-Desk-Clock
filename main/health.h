@@ -24,3 +24,7 @@ bool health_low_mem(void);          /* internal RAM dropped below the warning le
 uint32_t health_int_free(void);     /* current free internal RAM, bytes */
 uint32_t health_int_min(void);      /* lowest free internal RAM since boot, bytes */
 const char *health_ota_state(void); /* "confirmed", "testing", "-" */
+
+/* Before a restart / shut-down the user asked for: logs it and confirms new
+   firmware that is running fine, so it isn't rolled back. */
+void health_user_restart(const char *why);

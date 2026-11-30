@@ -344,6 +344,18 @@
   </section>
 
   <section class="card">
+    <h2>Device log</h2>
+    <div class="hint" id="log_rb" style="display:none"></div>
+    <pre id="log_txt" style="max-height:320px;overflow:auto;background:#0f1218;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;white-space:pre-wrap;margin:8px 0">–</pre>
+    <div class="row">
+      <button id="log_ref">↻ Refresh</button>
+      <button id="log_dl">⬇ Download</button>
+      <button id="log_clr">Clear</button>
+    </div>
+    <div class="hint">Starts, restarts and their reason (crash, update, shut-down), Wi-Fi, updates and every warning. Kept across restarts and crashes, cleared by a power-off. If something goes wrong, download it and send it.</div>
+  </section>
+
+  <section class="card">
     <h2>Firmware update</h2>
     <input type="file" id="fw_file" accept=".bin">
     <div style="margin-top:10px"><button id="fw_btn">⬆ Upload &amp; install</button></div>
@@ -486,6 +498,19 @@ function renderStart(){
   pageOrder.forEach(id=>{ if(pageMask&(1<<id)||id===1){ const o=document.createElement("option"); o.value=id; o.textContent=PAGE_NAMES[id]; sel.appendChild(o);} });
   sel.value=cur; if(sel.selectedIndex<0) sel.value=1;
 }
+async function loadLog(){
+  try{ const r=await fetch("/api/log",{cache:"no-store"}); const t=await r.text();
+       const pre=$("log_txt"); pre.textContent=t.trim()||"(empty)";
+       pre.innerHTML=pre.innerHTML.replace(/^(.*(CRASH|Crash report|Backtrace|rolled back| E ).*)$/gm,'<span style="color:var(--warn)">$1</span>');
+       pre.scrollTop=pre.scrollHeight; }catch(e){ $("log_txt").textContent="Could not load the log"; }
+}
+$("log_ref").onclick=loadLog;
+$("log_dl").onclick=async()=>{
+  const t=await (await fetch("/api/log",{cache:"no-store"})).text();
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));
+  a.download="deskclock_log_"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")+".txt"; a.click();
+};
+$("log_clr").onclick=async()=>{ if(!confirm("Clear the device log?")) return; await api("/api/log",{}); loadLog(); };
 let radioOn=false;
 $("r_play").onclick=async()=>{
   try{ const r=await api("/api/radio", radioOn ? {action:"stop"} : {action:"play", station:+$("r_station").value, sleep:+$("r_sleep").value});
@@ -710,6 +735,8 @@ async function poll(){
       if(s.radio.on && document.activeElement!==$("r_station")) $("r_station").value=s.radio.station; }
     $("s_event").textContent = s.next_event ? (s.next_event.days===0 ? `${s.next_event.name} – today!` : `${s.next_event.name} in ${s.next_event.days} day${s.next_event.days>1?"s":""}`) : "–";
     $("s_fw").textContent = `${s.version} (${s.built}) · ${s.ota_state}`;
+    $("log_rb").style.display = s.rolled_back ? "" : "none";
+    if(s.rolled_back) $("log_rb").innerHTML = `⚠ The update to <b>v${esc(s.rolled_back)}</b> failed and the clock went back to this version. The log below may say why.`;
     $("fd_hint").textContent = s.imu ? (s.imu_facedown ? "Sensor: face down detected" : "Sensor: not face down") : "";
     $("s_sd").textContent = s.sd ? `${(s.sd_mb/1024).toFixed(1)} GB` + (s.sd_chime_file ? `, ${s.sd_chime_file}` : ", no chime") + (s.sd_alarm_file ? `, ${s.sd_alarm_file}` : "") : "no card";
     $("imu_hint").textContent = !s.imu ? "Motion sensor not found." :
@@ -718,7 +745,7 @@ async function poll(){
     $("s_heap").textContent = `internal ${Math.round(s.heap_int/1024)} kB (lowest ${Math.round(s.ram_min/1024)} kB) · PSRAM ${Math.round((s.heap-s.heap_int)/1024)} kB`;
     const bn=$("banner");
     if(s.safe_mode){ bn.style.display=""; bn.innerHTML="⚠ <b>Safe mode</b> – the clock crashed 3 times in a row. Sound, alarms, sensors, SD card and weather are off. Install a fixed firmware below, or restart to try again."; }
-    else if(s.ota_state==="testing"){ bn.style.display=""; bn.innerHTML="🧪 New firmware is being tested – it confirms itself after 90 s, or goes back to the previous version if something is wrong."; }
+    else if(s.ota_state==="testing"){ bn.style.display=""; bn.innerHTML="🧪 New firmware is being tested – it confirms itself once the dashboard runs (about 20 s), or goes back to the previous version if it crashes."; }
     else if(s.low_mem){ bn.style.display=""; bn.innerHTML="⚠ Low internal memory – please report this."; }
     else bn.style.display="none";
     devTimeStr = s.time; devEpoch = s.epoch; devAt = Date.now();
@@ -750,6 +777,7 @@ $("reboot").onclick=async()=>{ if(confirm("Restart the clock?")){ try{ await api
 })();
 
 loadSettings().catch(e=>toast("Could not load settings"));
+loadLog();
 poll(); setInterval(poll, 2000);
 </script>
 </body>

@@ -1,4 +1,5 @@
 #include "net.h"
+#include "eventlog.h"
 #include "settings.h"
 
 #include <string.h>
@@ -52,9 +53,11 @@ static void apply_tz(void)
 static void sntp_synced_cb(struct timeval *tv)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool first = !s_st.time_synced;
     s_st.time_synced = true;
     s_st.last_sync = tv->tv_sec;
     xSemaphoreGive(s_lock);
+    if (first) elog("Time synced (NTP)");
     clocksave_synced();
     ESP_LOGI(TAG, "Time synchronised");
 }
@@ -227,6 +230,7 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         xSemaphoreGive(s_lock);
         s_fail_count = 0;
         ESP_LOGI(TAG, "Connected, IP %s", s_st.sta_ip);
+        elog("Wi-Fi connected to %s, IP %s", s_st.ssid, s_st.sta_ip);
 
         /* force an immediate time re-sync now that we're online */
         if (s_sntp_running) esp_netif_sntp_start();

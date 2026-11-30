@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "eventlog.h"
 #include "settings.h"
 #include "net.h"
 #include "ui.h"
@@ -50,7 +51,7 @@ static esp_err_t send_json(httpd_req_t *req, cJSON *root)
     return r;
 }
 
-static void reboot_cb(void *arg) { esp_restart(); }
+static void reboot_cb(void *arg) { health_user_restart("Restart (dashboard)"); esp_restart(); }
 
 static void schedule_reboot(int ms)
 {
@@ -177,6 +178,12 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(r, "low_mem", health_low_mem());
     cJSON_AddNumberToObject(r, "ram_min", health_int_min());
     cJSON_AddStringToObject(r, "ota_state", health_ota_state());
+    {
+        const esp_partition_t *bad = esp_ota_get_last_invalid_partition();
+        esp_app_desc_t d;
+        if (bad && esp_ota_get_partition_description(bad, &d) == ESP_OK)
+            cJSON_AddStringToObject(r, "rolled_back", d.version);
+    }
     cJSON_AddStringToObject(r, "built", esp_app_get_description()->date);
     cJSON_AddBoolToObject(r, "on_battery", b.on_battery);
     cJSON_AddNumberToObject(r, "bat_eta", b.eta_min);
@@ -362,6 +369,8 @@ static esp_err_t h_get_settings(httpd_req_t *req)
     cJSON_AddNumberToObject(r, "start_page", c->start_page);
     cJSON_AddNumberToObject(r, "ticker_mask", c->ticker_mask);
     cJSON_AddNumberToObject(r, "event_days", c->event_days);
+    cJSON_AddNumberToObject(r, "touch_dx", c->touch_dx);
+    cJSON_AddNumberToObject(r, "touch_dy", c->touch_dy);
     return send_json(req, r);
 }
 
@@ -502,6 +511,9 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     copy_u8(j, "start_page", &c.start_page, 0, PAGE_IDS - 1);
     copy_u8(j, "ticker_mask", &c.ticker_mask, 0, 15);
     copy_u8(j, "event_days", &c.event_days, 0, 60);
+    cJSON *tx = cJSON_GetObjectItem(j, "touch_dx"), *ty = cJSON_GetObjectItem(j, "touch_dy");
+    if (cJSON_IsNumber(tx) && tx->valueint >= -40 && tx->valueint <= 40) c.touch_dx = tx->valueint;
+    if (cJSON_IsNumber(ty) && ty->valueint >= -40 && ty->valueint <= 40) c.touch_dy = ty->valueint;
 
     cJSON *lat = cJSON_GetObjectItem(j, "lat"), *lon = cJSON_GetObjectItem(j, "lon");
     if (cJSON_IsNumber(lat) && cJSON_IsNumber(lon) &&
@@ -653,6 +665,7 @@ static esp_err_t h_ota(httpd_req_t *req)
                 break;
             }
             ESP_LOGI(TAG, "OTA: %s %s -> %s", d->project_name, d->version, part->label);
+            elog("Firmware update: installing v%s", d->version);
             if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) { err = "OTA begin failed"; break; }
             started = true;
         }
@@ -671,7 +684,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     if (started) esp_ota_abort(h);
 
     if (err) {
-        ESP_LOGW(TAG, "OTA failed: %s", err);
+        ESP_LOGW(TAG, "OTA failed: %s", err);   /* (goes into the device log) */
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
         return ESP_FAIL;
     }
@@ -683,6 +696,27 @@ static esp_err_t h_ota(httpd_req_t *req)
 }
 
 /* sound files on the card for the alarm picker */
+/* device log as plain text (GET), cleared with POST */
+static esp_err_t h_log(httpd_req_t *req)
+{
+    AUTH_CHECK(req);
+    if (req->method == HTTP_POST) {
+        elog_clear();
+        elog("Log cleared (dashboard)");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":true}");
+    }
+    const size_t max = 17 * 1024;
+    char *buf = heap_caps_malloc(max, MALLOC_CAP_SPIRAM);
+    if (!buf) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory"); return ESP_FAIL; }
+    size_t n = elog_read(buf, max);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t r = httpd_resp_send(req, buf, n);
+    free(buf);
+    return r;
+}
+
 static esp_err_t h_sounds(httpd_req_t *req)
 {
     AUTH_CHECK(req);
@@ -792,6 +826,8 @@ esp_err_t web_server_start(void)
         { .uri = "/api/alarm",    .method = HTTP_POST, .handler = h_alarm },
         { .uri = "/api/sounds",   .method = HTTP_GET,  .handler = h_sounds },
         { .uri = "/api/radio",    .method = HTTP_POST, .handler = h_radio },
+        { .uri = "/api/log",      .method = HTTP_GET,  .handler = h_log },
+        { .uri = "/api/log",      .method = HTTP_POST, .handler = h_log },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);

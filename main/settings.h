@@ -122,6 +122,7 @@ typedef struct {
     uint8_t  v8_mark;           /* V8_MARK when the fields below were saved (old blobs may hold padding here) */
     uint8_t  ticker_mask;       /* clock page bottom line: bit0 rain, bit1 warnings, bit2 radio, bit3 events */
     uint8_t  event_days;        /* show the next event when it is this many days away or less, 0 = always */
+    int8_t   touch_dx, touch_dy;  /* touch calibration offset (panel pixels, unrotated) */
 } clock_settings_t;
 
 typedef enum { FACE_DIGITAL = 0, FACE_ANALOG = 1, FACE_BIG = 2 } face_t;

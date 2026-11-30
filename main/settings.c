@@ -169,6 +169,8 @@ void settings_init(void)
             s_cfg.ticker_mask = 0x0F;
             s_cfg.event_days = 7;
         }
+        if (s_cfg.touch_dx < -40 || s_cfg.touch_dx > 40) s_cfg.touch_dx = 0;
+        if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {
         ESP_LOGW(TAG, "Stored settings invalid/outdated, using defaults");

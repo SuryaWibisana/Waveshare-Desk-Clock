@@ -18,11 +18,11 @@ idf_component_register(
          "lv_mem_psram.c"
          "health.c"
          "mic.c"
-         "clocksave.c" "radio.c" "worldtime.c"
+         "clocksave.c" "radio.c" "worldtime.c" "eventlog.c"
     INCLUDE_DIRS "."
     REQUIRES nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client tcp_transport esp_timer
              esp_driver_gpio esp_driver_ledc esp_driver_spi esp_driver_i2c esp_driver_i2s
-             esp_adc esp_lcd json lwip mbedtls fatfs sdmmc esp_driver_sdmmc app_update esp_app_format bootloader_support
+             esp_adc esp_lcd json lwip mbedtls fatfs sdmmc esp_driver_sdmmc app_update esp_app_format bootloader_support espcoredump
     EMBED_TXTFILES "web/index.html"
     EMBED_FILES "assets/voice.pcm"
 )

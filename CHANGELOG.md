@@ -5,6 +5,25 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.6.1 – 2026-11-30
+
+### New
+- **Device log** (dashboard → Device log):
+  - Shows each start and its reason (restart, crash, update, shut-down), Wi-Fi, time sync, updates, and every warning or error.
+  - Kept across restarts and crashes (cleared by a power-off).
+  - Refresh, Download (to send it) and Clear buttons.
+- **Crash report:** after a crash the log shows the task and code address (backtrace). This needs the new `coredump` partition, which arrives only with a USB flash. Over-the-air updates keep the old partition table.
+- **Rolled-back updates are explained:** if an update fails, the dashboard says which version failed, and the log says why.
+- **Touch calibration** (quick settings → Touch calibration):
+  - Tap 5 targets; the average miss is saved as a correction.
+  - Afterwards, tap anywhere to see where taps land.
+  - Again / Reset / Done buttons. It works in any rotation.
+
+### Fixed
+- **Updates were rolled back too easily.** The trial now ends as soon as the dashboard runs (about 20 s instead of 90 s). A Restart, Shut down or factory reset you start yourself no longer counts as a failure; only crashes do.
+
+---
+
 ## v1.6.0 – 2026-11-30
 
 ### New

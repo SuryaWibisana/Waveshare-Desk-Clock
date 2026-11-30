@@ -25,6 +25,7 @@
 #include "clocksave.h"
 #include "radio.h"
 #include "worldtime.h"
+#include "eventlog.h"
 #include "src/widgets/tileview/lv_tileview_private.h"
 #include "esp_app_desc.h"
 #include "esp_system.h"
@@ -1131,6 +1132,7 @@ static void q_confirm_cb(lv_event_t *e)
     } else {
         lv_label_set_text(c->lbl, "Erasing...");
         lv_refr_now(NULL);
+        health_user_restart("Factory reset (quick settings)");
         settings_reset();
         esp_restart();
     }
@@ -1201,6 +1203,143 @@ static void create_wifi_overlay(void)
     lv_obj_align(cb, LV_ALIGN_BOTTOM_MID, 0, -2);
 }
 
+/* ---- touch calibration: tap 5 targets, the average miss becomes the offset ---- */
+#define CAL_N 5
+static lv_obj_t *s_cal_ov, *s_cal_tgt, *s_cal_lbl, *s_cal_dot, *s_cal_btns;
+static int s_cal_i, s_cal_sx, s_cal_sy;              /* step, summed miss (screen px) */
+static const int16_t s_cal_pt[CAL_N][2] = { { 120, 120 }, { 40, 40 }, { 200, 40 }, { 200, 200 }, { 40, 200 } };
+
+static void cal_place(void)
+{
+    lv_obj_set_pos(s_cal_tgt, s_cal_pt[s_cal_i][0] - 20, s_cal_pt[s_cal_i][1] - 20);
+    lv_label_set_text_fmt(s_cal_lbl, "Tap the centre of the +\n(%d of %d)", s_cal_i + 1, CAL_N);
+    lv_obj_align(s_cal_lbl, s_cal_i == 0 ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_CENTER, 0, s_cal_i == 0 ? -40 : 0);
+}
+
+static void cal_start(void)
+{
+    display_touch_offset(0, 0);                      /* measure without the old correction */
+    s_cal_i = s_cal_sx = s_cal_sy = 0;
+    lv_obj_remove_flag(s_cal_tgt, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_cal_btns, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_cal_dot, LV_OBJ_FLAG_HIDDEN);
+    cal_place();
+    lv_obj_remove_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN);
+    ui_note_activity();
+}
+
+static void cal_save(int dx, int dy)
+{
+    EXT_RAM_BSS_ATTR static clock_settings_t c;
+    settings_get(&c);
+    c.touch_dx = dx;
+    c.touch_dy = dy;
+    settings_set(&c);
+    s_cfg.touch_dx = dx;
+    s_cfg.touch_dy = dy;
+    display_touch_offset(dx, dy);
+}
+
+static void cal_press_cb(lv_event_t *e)
+{
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    ui_note_activity();
+    if (s_cal_i >= CAL_N) {                          /* test mode: show where the tap lands */
+        lv_obj_set_pos(s_cal_dot, p.x - 6, p.y - 6);
+        lv_obj_remove_flag(s_cal_dot, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    s_cal_sx += s_cal_pt[s_cal_i][0] - p.x;
+    s_cal_sy += s_cal_pt[s_cal_i][1] - p.y;
+    if (++s_cal_i < CAL_N) { cal_place(); return; }
+
+    /* average miss on screen -> offset in panel pixels (undo the display rotation) */
+    int sx = s_cal_sx / CAL_N, sy = s_cal_sy / CAL_N, rx = sx, ry = sy;
+    switch (lv_display_get_rotation(lv_display_get_default())) {
+    case LV_DISPLAY_ROTATION_90:  rx = sy;  ry = -sx; break;
+    case LV_DISPLAY_ROTATION_180: rx = -sx; ry = -sy; break;
+    case LV_DISPLAY_ROTATION_270: rx = -sy; ry = sx;  break;
+    default: break;
+    }
+    if (rx > 40) rx = 40;
+    if (rx < -40) rx = -40;
+    if (ry > 40) ry = 40;
+    if (ry < -40) ry = -40;
+    cal_save(rx, ry);
+    elog("Touch calibrated: offset %d, %d", rx, ry);
+    lv_obj_add_flag(s_cal_tgt, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text_fmt(s_cal_lbl, "Saved (%+d, %+d px)\nTap anywhere to test:\nthe dot shows where it lands", sx, sy);
+    lv_obj_align(s_cal_lbl, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_remove_flag(s_cal_btns, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void cal_done_cb(lv_event_t *e)  { lv_obj_add_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN); }
+static void cal_again_cb(lv_event_t *e) { cal_start(); }
+static void cal_reset_cb(lv_event_t *e)
+{
+    cal_save(0, 0);
+    elog("Touch calibration reset");
+    lv_label_set_text(s_cal_lbl, "Correction removed\nTap anywhere to test");
+}
+static void q_cal_cb(lv_event_t *e) { cal_start(); }
+
+static void create_cal_overlay(void)
+{
+    s_cal_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_cal_ov);
+    lv_obj_set_size(s_cal_ov, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_cal_ov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_cal_ov, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_cal_ov, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(s_cal_ov, cal_press_cb, LV_EVENT_PRESSED, NULL);
+
+    s_cal_lbl = label(s_cal_ov, &lv_font_montserrat_14, 0xFFFFFF);
+    lv_obj_set_style_text_align(s_cal_lbl, LV_TEXT_ALIGN_CENTER, 0);
+
+    s_cal_tgt = lv_obj_create(s_cal_ov);             /* 40x40 "+" target */
+    lv_obj_remove_style_all(s_cal_tgt);
+    lv_obj_set_size(s_cal_tgt, 40, 40);
+    lv_obj_remove_flag(s_cal_tgt, LV_OBJ_FLAG_CLICKABLE);
+    for (int k = 0; k < 2; k++) {
+        lv_obj_t *bar = lv_obj_create(s_cal_tgt);
+        lv_obj_remove_style_all(bar);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(COLOR_WARN), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        lv_obj_set_size(bar, k ? 2 : 40, k ? 40 : 2);
+        lv_obj_center(bar);
+        lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    }
+    lv_obj_t *ring = lv_obj_create(s_cal_tgt);
+    lv_obj_remove_style_all(ring);
+    lv_obj_set_size(ring, 14, 14);
+    lv_obj_center(ring);
+    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(ring, 2, 0);
+    lv_obj_set_style_border_color(ring, lv_color_white(), 0);
+    lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+
+    s_cal_dot = lv_obj_create(s_cal_ov);
+    lv_obj_remove_style_all(s_cal_dot);
+    lv_obj_set_size(s_cal_dot, 12, 12);
+    lv_obj_set_style_radius(s_cal_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_cal_dot, lv_color_hex(COLOR_OK), 0);
+    lv_obj_set_style_bg_opa(s_cal_dot, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_cal_dot, LV_OBJ_FLAG_CLICKABLE);
+
+    s_cal_btns = box(s_cal_ov, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(s_cal_btns, 228);
+    lv_obj_align(s_cal_btns, LV_ALIGN_BOTTOM_MID, 0, -6);
+    lv_obj_set_flex_align(s_cal_btns, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *b1 = button(s_cal_btns, "Again", cal_again_cb, NULL);
+    lv_obj_set_size(b1, 70, 40);
+    lv_obj_t *b2 = button(s_cal_btns, "Reset", cal_reset_cb, NULL);
+    lv_obj_set_size(b2, 70, 40);
+    lv_obj_t *b3 = button(s_cal_btns, "Done", cal_done_cb, NULL);
+    lv_obj_set_size(b3, 70, 40);
+    lv_obj_set_style_bg_color(b3, lv_color_hex(COLOR_ACCENT), 0);
+}
+
 /* ---- PWR hold hint ---- */
 static lv_obj_t *s_hold_box, *s_hold_lbl, *s_hold_bar;
 
@@ -1256,6 +1395,7 @@ static void q_restart_cb(lv_event_t *e)
     if (now < q_restart_armed_until) {
         lv_label_set_text(q_restart_lbl, "Restarting...");
         lv_refr_now(NULL);
+        health_user_restart("Restart (quick settings)");
         esp_restart();
     }
     q_restart_armed_until = now + 3000000;
@@ -1324,6 +1464,9 @@ static void create_settings_page(lv_obj_t *t)
 
     lv_obj_t *ab = button(t, LV_SYMBOL_BELL "  Test alarm", q_alarm_cb, NULL);
     lv_obj_set_size(ab, LV_PCT(100), 46);
+
+    lv_obj_t *cb = button(t, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
+    lv_obj_set_size(cb, LV_PCT(100), 46);
 
     lv_obj_t *wb = button(t, LV_SYMBOL_WIFI "  Wi-Fi setup", q_wifi_cb, NULL);
     lv_obj_set_size(wb, LV_PCT(100), 46);
@@ -1906,6 +2049,8 @@ static void apply_settings(void)
         lv_obj_set_style_pad_bottom(s_tiles[i], pad_bot, 0);
     }
 
+    if (!s_cal_ov || lv_obj_has_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN))   /* not while calibrating */
+        display_touch_offset(s_cfg.touch_dx, s_cfg.touch_dy);
     static bool placed;
     if (!placed || memcmp(old.page_order, s_cfg.page_order, PAGE_MAX) || old.page_mask != s_cfg.page_mask) {
         placed = true;
@@ -2225,6 +2370,10 @@ static void tick_cb(lv_timer_t *t)
     confirm_tick(&q_reset);
     update_hold_hint();
     if (alarm_is_ringing() && !lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN)) wifi_setup_close_cb(NULL);
+    if (alarm_is_ringing() && !lv_obj_has_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_add_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN);
+        display_touch_offset(s_cfg.touch_dx, s_cfg.touch_dy);
+    }
     int ps = s_pwr_short;
     if (ps) {
         s_pwr_short = 0;
@@ -2234,6 +2383,10 @@ static void tick_cb(lv_timer_t *t)
             s_wake_until = esp_timer_get_time() + 10LL * 1000 * 1000;
         } else {
             if (!lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN)) wifi_setup_close_cb(NULL);
+            if (!lv_obj_has_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN)) {     /* cancel: keep the old correction */
+                lv_obj_add_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN);
+                display_touch_offset(s_cfg.touch_dx, s_cfg.touch_dy);
+            }
             goto_page(s_cfg.start_page, true);
         }
     }
@@ -2336,6 +2489,7 @@ void ui_init(void)
     goto_page(s_cfg.start_page, false);
     update_dots();
     create_wifi_overlay();
+    create_cal_overlay();
     create_hold_hint();
 
     /* created last so it sits above everything on the top layer */
