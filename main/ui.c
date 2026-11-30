@@ -96,6 +96,7 @@ static lv_obj_t *c_bottom, *c_rain, *c_info;
 /* weather page */
 static lv_obj_t *w_city, *w_icon, *w_temp, *w_text, *w_details, *w_msg, *w_main, *w_days;
 static lv_obj_t *w_day_name[3], *w_day_icon[3], *w_day_temp[3];
+static lv_obj_t *w_air;
 static lv_obj_t *w_hint, *w_hours, *w_h_time[WX_HOURS], *w_h_icon[WX_HOURS], *w_h_rain[WX_HOURS], *w_h_temp[WX_HOURS];
 static lv_obj_t *w_h_row[WX_HOURS];
 
@@ -493,7 +494,8 @@ static void update_alarm_overlay(const struct tm *tm)
     if (!ring) return;
     char buf[32];
     int idx = alarm_ringing_index();
-    if (idx >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm %d", idx + 1);
+    if (alarm_shake_hint()) snprintf(buf, sizeof(buf), LV_SYMBOL_REFRESH "  Shake to stop!");
+    else if (idx >= 0) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm %d", idx + 1);
     else          snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm test");
     set_text_if(s_alarm_title, buf);
     if (s_cfg.h24) snprintf(buf, sizeof(buf), "%02d:%02d", tm->tm_hour, tm->tm_min);
@@ -695,7 +697,7 @@ static void update_bottom_lines(void)
         }
         if ((tm_ & 4) && radio_is_on()) {
             int st = radio_station();
-            snprintf(items[n], sizeof(items[n]), LV_SYMBOL_AUDIO " %s", s_cfg.stations[st].name);
+            snprintf(items[n], sizeof(items[n]), LV_SYMBOL_AUDIO " %s", radio_title()[0] ? radio_title() : radio_name(st));
             cols[n++] = COLOR_OK;
         }
         struct tm lt;
@@ -827,6 +829,12 @@ static void create_weather_page(lv_obj_t *t)
         w_day_temp[i] = label(d, &lv_font_montserrat_14, 0xFFFFFF);
     }
 
+    w_air = label(t, &lv_font_montserrat_14, COLOR_DIM);
+    lv_obj_set_width(w_air, 216);
+    lv_obj_set_style_text_align(w_air, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_top(w_air, 8, 0);
+    lv_label_set_long_mode(w_air, LV_LABEL_LONG_WRAP);
+
     /* "Next hours" heading above the hourly list (the scroll bar shows it's there) */
     w_hint = label(t, &lv_font_montserrat_14, COLOR_ACCENT);
     lv_label_set_text(w_hint, "Next hours");
@@ -862,6 +870,23 @@ static void create_weather_page(lv_obj_t *t)
     lv_obj_set_style_text_align(w_msg, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(w_msg, LV_LABEL_LONG_WRAP);
     lv_obj_center(w_msg);
+}
+
+/* "Air: Good (18)  Pollen: grass, moderate" (own request, so updated separately) */
+static void update_air(void)
+{
+    EXT_RAM_BSS_ATTR static weather_t w;
+    weather_get(&w);
+    show(w_air, w.valid && w.air_valid);
+    if (!w.air_valid) return;
+    char b[80];
+    int o = snprintf(b, sizeof(b), "Air: %s", weather_aqi_text(w.aqi));
+    if (w.aqi >= 0) o += snprintf(b + o, sizeof(b) - o, " (%d)", w.aqi);
+    if (w.pollen_lvl > 0) snprintf(b + o, sizeof(b) - o, "\nPollen: %s, %s", w.pollen, weather_pollen_text(w.pollen_lvl));
+    else snprintf(b + o, sizeof(b) - o, "\nPollen: none");
+    set_text_if(w_air, b);
+    bool bad = w.aqi >= 60 || w.pollen_lvl >= 3;
+    lv_obj_set_style_text_color(w_air, lv_color_hex(bad ? COLOR_WARN : COLOR_DIM), 0);
 }
 
 static void update_weather(void)
@@ -1102,6 +1127,22 @@ static void q_face_cb(lv_event_t *e)
 
 static void q_test_cb(lv_event_t *e) { audio_announce_now(); }
 static void q_alarm_cb(lv_event_t *e) { alarm_test(); }
+
+static lv_obj_t *q_skip_lbl;
+static void q_skip_refresh(void)
+{
+    char b[48];
+    time_t when;
+    if (s_cfg.skip_mask) snprintf(b, sizeof(b), LV_SYMBOL_OK "  Alarm skipped - undo");
+    else if (alarm_next_index(time(NULL), &when) >= 0) {
+        struct tm t;
+        localtime_r(&when, &t);
+        static const char *wd[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+        snprintf(b, sizeof(b), LV_SYMBOL_BELL "  Skip %s %02d:%02d", wd[t.tm_wday], t.tm_hour, t.tm_min);
+    } else snprintf(b, sizeof(b), LV_SYMBOL_BELL "  No alarm set");
+    set_text_if(q_skip_lbl, b);
+}
+static void q_skip_cb(lv_event_t *e) { alarm_skip_toggle(); }
 
 /* shut down (2 taps) / factory reset (3 taps): each tap within 5 s of the last */
 typedef struct {
@@ -1459,6 +1500,13 @@ static void create_settings_page(lv_obj_t *t)
     lv_obj_set_style_text_font(q_face, &lv_font_montserrat_14, LV_PART_ITEMS);
     lv_obj_add_event_cb(q_face, q_face_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
+    lv_obj_t *sk = button(t, "", q_skip_cb, NULL);
+    lv_obj_set_size(sk, LV_PCT(100), 46);
+    q_skip_lbl = lv_obj_get_child(sk, 0);
+    lv_label_set_long_mode(q_skip_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(q_skip_lbl, 200);
+    lv_obj_set_style_text_align(q_skip_lbl, LV_TEXT_ALIGN_CENTER, 0);
+
     lv_obj_t *tb = button(t, LV_SYMBOL_VOLUME_MAX "  Test announcement", q_test_cb, NULL);
     lv_obj_set_size(tb, LV_PCT(100), 46);
 
@@ -1581,6 +1629,103 @@ static void t_reset_cb(lv_event_t *e)
     t_refresh_buttons();
 }
 
+/* ---- kitchen timers: 4 named presets that run at the same time ---- */
+static lv_obj_t *kt_btn[KT_COUNT], *kt_lbl[KT_COUNT], *kt_ov, *kt_ov_lbl;
+static int64_t kt_end[KT_COUNT];            /* 0 = idle */
+static volatile int kt_req = -1;            /* toggle request from the dashboard */
+static int kt_alert = -1;                   /* timer whose "ready" message is shown */
+static int64_t kt_beep_at;
+
+int ui_kt_left(int i)
+{
+    if (i < 0 || i >= KT_COUNT || !kt_end[i]) return -1;
+    int64_t l = (kt_end[i] - esp_timer_get_time()) / 1000000;
+    return l > 0 ? (int)l : 0;
+}
+void ui_kt_toggle(int i) { kt_req = i; }
+
+static void kt_ok_cb(lv_event_t *e);
+static void kt_toggle(int i)
+{
+    if (kt_alert == i) { kt_ok_cb(NULL); return; }
+    if (kt_end[i]) kt_end[i] = 0;                                   /* stop */
+    else kt_end[i] = esp_timer_get_time() + (int64_t)s_cfg.kt_secs[i] * 1000000;
+}
+static void kt_btn_cb(lv_event_t *e) { kt_toggle((int)(intptr_t)lv_event_get_user_data(e)); }
+static void kt_ok_cb(lv_event_t *e)
+{
+    if (kt_alert >= 0) kt_end[kt_alert] = 0;
+    kt_alert = -1;
+    lv_obj_add_flag(kt_ov, LV_OBJ_FLAG_HIDDEN);
+    audio_abort();
+}
+
+static void update_kitchen_timers(void)
+{
+    int r = kt_req;
+    if (r >= 0) { kt_req = -1; if (r < KT_COUNT) kt_toggle(r); }
+    int64_t now = esp_timer_get_time();
+    for (int i = 0; i < KT_COUNT; i++) {
+        char b[40];
+        int l = ui_kt_left(i);
+        if (l < 0) snprintf(b, sizeof(b), "%s\n%d:%02d", s_cfg.kt_name[i], s_cfg.kt_secs[i] / 60, s_cfg.kt_secs[i] % 60);
+        else       snprintf(b, sizeof(b), "%s\n" LV_SYMBOL_PLAY " %d:%02d", s_cfg.kt_name[i], l / 60, l % 60);
+        set_text_if(kt_lbl[i], b);
+        lv_obj_set_style_bg_color(kt_btn[i], lv_color_hex(l < 0 ? 0x262A33 : l == 0 ? 0x8C1C1C : 0x1F4E8C), 0);
+        if (l == 0 && kt_alert < 0) {                               /* ready */
+            kt_alert = i;
+            kt_beep_at = 0;
+            elog("Kitchen timer done: %s", s_cfg.kt_name[i]);
+        }
+    }
+    if (kt_alert >= 0) {
+        char b[48];
+        snprintf(b, sizeof(b), LV_SYMBOL_BELL "\n%s is ready!", s_cfg.kt_name[kt_alert]);
+        set_text_if(kt_ov_lbl, b);
+        lv_obj_remove_flag(kt_ov, LV_OBJ_FLAG_HIDDEN);
+        if (now > kt_beep_at && !alarm_is_ringing()) {               /* beeps every 15 s */
+            audio_timer_done();
+            kt_beep_at = now + 15LL * 1000000;
+        }
+        if (now - kt_end[kt_alert] > 180LL * 1000000) kt_ok_cb(NULL); /* gives up after 3 min */
+        ui_note_activity();
+    }
+}
+
+static void create_kitchen_timers(lv_obj_t *col)
+{
+    lv_obj_t *h = label(col, &lv_font_montserrat_14, COLOR_DIM);
+    lv_label_set_text(h, LV_SYMBOL_LIST "  Kitchen timers");
+    lv_obj_set_style_pad_top(h, 10, 0);
+    lv_obj_t *grid = box(col, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_width(grid, LV_PCT(100));
+    lv_obj_set_style_pad_gap(grid, 8, 0);
+    lv_obj_set_style_pad_bottom(grid, 14, 0);
+    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < KT_COUNT; i++) {
+        kt_btn[i] = button(grid, "", kt_btn_cb, (void *)(intptr_t)i);
+        lv_obj_set_size(kt_btn[i], 100, 52);
+        kt_lbl[i] = lv_obj_get_child(kt_btn[i], 0);
+        lv_obj_set_style_text_align(kt_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
+    }
+    /* "Pasta is ready!" message */
+    kt_ov = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(kt_ov, 200, 130);
+    lv_obj_center(kt_ov);
+    lv_obj_set_style_bg_color(kt_ov, lv_color_hex(0x181B22), 0);
+    lv_obj_set_style_border_color(kt_ov, lv_color_hex(COLOR_WARN), 0);
+    lv_obj_set_style_border_width(kt_ov, 2, 0);
+    lv_obj_set_style_radius(kt_ov, 14, 0);
+    lv_obj_remove_flag(kt_ov, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(kt_ov, LV_OBJ_FLAG_HIDDEN);
+    kt_ov_lbl = label(kt_ov, &lv_font_montserrat_20, 0xFFFFFF);
+    lv_obj_set_style_text_align(kt_ov_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(kt_ov_lbl, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_t *ok = button(kt_ov, "OK", kt_ok_cb, NULL);
+    lv_obj_set_size(ok, 90, 36);
+    lv_obj_align(ok, LV_ALIGN_BOTTOM_MID, 0, 0);
+}
+
 static void create_timer_page(lv_obj_t *t)
 {
     lv_obj_t *col = box(t, LV_FLEX_FLOW_COLUMN);
@@ -1624,6 +1769,8 @@ static void create_timer_page(lv_obj_t *t)
     t_start_lbl = lv_obj_get_child(st, 0);
     lv_obj_t *rs = button(row, LV_SYMBOL_REFRESH "  Reset", t_reset_cb, NULL);
     lv_obj_set_width(rs, 90);
+
+    create_kitchen_timers(col);
 
     t_left_ms = s_cfg.timer_secs * 1000;
     t_refresh_buttons();
@@ -1942,7 +2089,7 @@ static void update_brightness(const struct tm *tm, bool valid)
     if (sun >= 0) {
         target = (uint8_t)(3 + sun * 97);           /* 3 % -> 100 % */
         s_screen_off = false;
-    } else if (alarm_is_ringing() || t_done) {
+    } else if (alarm_is_ringing() || t_done || kt_alert >= 0) {
         target = s_cfg.brightness < 40 ? 40 : s_cfg.brightness;   /* always visible */
         s_screen_off = false;
     } else if (face_down) {
@@ -2083,24 +2230,27 @@ static const int r_sleep_min[4] = { 0, 15, 30, 60 };
 
 static int r_next_station(int from, int dir)
 {
-    for (int k = 1; k <= RADIO_COUNT; k++) {
-        int i = ((from + dir * k) % RADIO_COUNT + RADIO_COUNT) % RADIO_COUNT;
-        if (s_cfg.stations[i].url[0]) return i;
+    if (!dir && radio_usable(from)) return from;
+    for (int k = 1; k <= RADIO_TOTAL; k++) {
+        int i = ((from + (dir ? dir : 1) * k) % RADIO_TOTAL + RADIO_TOTAL) % RADIO_TOTAL;
+        if (radio_usable(i)) return i;
     }
     return from;
 }
 
 static void update_radio_page(void)
 {
-    if (r_sel < 0 || !s_cfg.stations[r_sel].url[0]) r_sel = radio_is_on() ? radio_station() : r_next_station(radio_station(), 0);
+    if (r_sel < 0 || !radio_usable(r_sel)) r_sel = radio_is_on() ? radio_station() : r_next_station(radio_station(), 0);
     if (radio_is_on()) r_sel = radio_station();
-    bool any = s_cfg.stations[r_sel].url[0] != 0;
-    set_text_if(r_name, any ? (s_cfg.stations[r_sel].name[0] ? s_cfg.stations[r_sel].name : "Station") : "No stations");
-    show(r_hint, !any);
+    set_text_if(r_name, radio_name(r_sel));
+    bool web = false;
+    for (int i = 0; i < RADIO_COUNT; i++) if (radio_usable(i)) web = true;
+    show(r_hint, !web);
 
     const char *st = radio_status();
+    if (!strcmp(st, "Playing") && radio_title()[0]) st = radio_title();   /* song title from the station */
     set_text_if(r_status, st);
-    uint32_t col = !strcmp(st, "Playing") ? COLOR_OK :
+    uint32_t col = (!strcmp(st, "Playing") || st == radio_title()) ? COLOR_OK :
                    (!strcmp(st, "Stopped") || !strcmp(st, "Connecting...")) ? COLOR_DIM : COLOR_WARN;
     lv_obj_set_style_text_color(r_status, lv_color_hex(col), 0);
     set_text_if(r_play_lbl, radio_is_on() ? LV_SYMBOL_STOP "  Stop" : LV_SYMBOL_PLAY "  Play");
@@ -2227,8 +2377,72 @@ static lv_obj_t *two_col_row(lv_obj_t *parent, lv_obj_t **l1, lv_obj_t **l2, lv_
     return row;
 }
 
+static lv_obj_t *mo_canvas, *mo_phase, *mo_next, *mo_sun;
+#define MO_SZ 40
+EXT_RAM_BSS_ATTR static uint8_t mo_buf[MO_SZ * MO_SZ * 2];
+
+/* moon age in days (0 = new moon), from a known new moon (2000-01-06 18:14 UTC) */
+static double moon_age(time_t t)
+{
+    const double P = 29.530588853;
+    double a = fmod((double)(t - 947182440) / 86400.0, P);
+    return a < 0 ? a + P : a;
+}
+
+static void draw_moon(double age)
+{
+    const double P = 29.530588853;
+    double th = 2 * M_PI * age / P, k = cos(th);
+    bool waxing = age < P / 2;
+    float r = MO_SZ / 2.0f - 1;
+    for (int y = 0; y < MO_SZ; y++) {
+        for (int x = 0; x < MO_SZ; x++) {
+            float dx = x + 0.5f - MO_SZ / 2.0f, dy = y + 0.5f - MO_SZ / 2.0f;
+            if (dx * dx + dy * dy > r * r) { lv_canvas_set_px(mo_canvas, x, y, lv_color_black(), LV_OPA_COVER); continue; }
+            float w = sqrtf(r * r - dy * dy), xt = (float)k * w;
+            bool lit = waxing ? dx > xt : dx < -xt;
+            lv_canvas_set_px(mo_canvas, x, y, lit ? lv_color_hex(0xEDE6C8) : lv_color_hex(0x2A2D35), LV_OPA_COVER);
+        }
+    }
+    lv_obj_invalidate(mo_canvas);
+}
+
+static void update_sun_moon(bool valid)
+{
+    if (!valid) return;
+    time_t now = time(NULL);
+    const double P = 29.530588853;
+    double age = moon_age(now);
+    static int last_q = -1;
+    int q = (int)(age * 4);                          /* redraw every ~6 h */
+    if (q != last_q) { last_q = q; draw_moon(age); }
+    static const char *names[8] = { "New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+                                    "Full moon", "Waning gibbous", "Last quarter", "Waning crescent" };
+    int idx = (int)((age / P) * 8 + 0.5) % 8;
+    int illum = (int)((1 - cos(2 * M_PI * age / P)) / 2 * 100 + 0.5);
+    char b[96];
+    snprintf(b, sizeof(b), "%s\n%d %% lit", names[idx], illum);
+    set_text_if(mo_phase, b);
+    double to_full = fmod(P / 2 - age + P, P), to_new = P - age;
+    int df = (int)(to_full + 0.5), dn = (int)(to_new + 0.5);
+    if (df == 0 || (idx == 4)) snprintf(b, sizeof(b), "New moon in %d days", dn);
+    else snprintf(b, sizeof(b), "Full moon in %d day%s", df, df == 1 ? "" : "s");
+    set_text_if(mo_next, b);
+
+    EXT_RAM_BSS_ATTR static weather_t w;
+    weather_get(&w);
+    if (w.valid && w.sunset_min > w.sunrise_min) {
+        int len = w.sunset_min - w.sunrise_min;
+        snprintf(b, sizeof(b), LV_SYMBOL_UP " %02d:%02d   " LV_SYMBOL_DOWN " %02d:%02d\nDay length %dh %02dm",
+                 w.sunrise_min / 60, w.sunrise_min % 60, w.sunset_min / 60, w.sunset_min % 60, len / 60, len % 60);
+        set_text_if(mo_sun, b);
+    }
+    show(mo_sun, w.valid && w.sunset_min > w.sunrise_min);
+}
+
 static void update_world_page(const struct tm *here, bool valid)
 {
+    update_sun_moon(valid);
     time_t now = time(NULL);
     long here_off = (long)(tm_to_epoch(here) - now);      /* seconds east of UTC, here */
     for (int i = 0; i < WORLD_COUNT; i++) {
@@ -2302,6 +2516,20 @@ static void create_world_page(lv_obj_t *t)
     }
     ev_none = label(col, &lv_font_montserrat_14, COLOR_DIM);
     lv_label_set_text(ev_none, "No events - add them\nin the dashboard");
+    lv_obj_t *mh = label(col, &lv_font_montserrat_14, COLOR_DIM);
+    lv_label_set_text(mh, LV_SYMBOL_EYE_OPEN "  Sun & moon");
+    lv_obj_set_style_pad_top(mh, 6, 0);
+    lv_obj_t *mrow = box(col, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(mrow, LV_PCT(100));
+    lv_obj_set_style_pad_column(mrow, 12, 0);
+    lv_obj_set_flex_align(mrow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    mo_canvas = lv_canvas_create(mrow);
+    lv_canvas_set_buffer(mo_canvas, mo_buf, MO_SZ, MO_SZ, LV_COLOR_FORMAT_RGB565);
+    lv_canvas_fill_bg(mo_canvas, lv_color_black(), LV_OPA_COVER);
+    mo_phase = label(mrow, &lv_font_montserrat_14, 0xFFFFFF);
+    mo_next = label(col, &lv_font_montserrat_14, COLOR_ACCENT);
+    mo_sun = label(col, &lv_font_montserrat_14, COLOR_DIM);
+    lv_obj_set_style_pad_bottom(mo_sun, 8, 0);
 }
 
 static void clock_clicked(lv_event_t *e) { ui_show_info(); }
@@ -2352,6 +2580,8 @@ static void tick_cb(lv_timer_t *t)
     }
 
     update_weather();
+    static int air_div;
+    if (current_page() == PG_WEATHER && ++air_div % 20 == 0) update_air();
 
     bool knock = mic_take_double_knock();
     bool tap = imu_take_double_tap();
@@ -2362,13 +2592,14 @@ static void tick_cb(lv_timer_t *t)
         if (s_cfg.tap_wake) s_wake_until = s_last_tap_us + 10LL * 1000 * 1000;
     }
     static int qs_div;
-    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) lvl_refresh(&q_bri_ctl);   /* battery note */
+    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) { lvl_refresh(&q_bri_ctl); q_skip_refresh(); }   /* battery note */
     static int sens_div;
     if (current_page() == PG_SENSORS && ++sens_div % 2 == 0) update_sensors_page();
 
     confirm_tick(&q_off);
     confirm_tick(&q_reset);
     update_hold_hint();
+    update_kitchen_timers();
     if (alarm_is_ringing() && !lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN)) wifi_setup_close_cb(NULL);
     if (alarm_is_ringing() && !lv_obj_has_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_add_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN);
@@ -2449,8 +2680,8 @@ void ui_init(void)
         lv_obj_set_scrollbar_mode(s_tiles[i], LV_SCROLLBAR_MODE_OFF);
     }
     /* pages that scroll vertically show a thin scroll bar on the right edge */
-    const int scrolling[5] = { PG_SETTINGS, PG_WEATHER, PG_SENSORS, PG_WORLD, PG_RADIO };
-    for (int i = 0; i < 5; i++) {
+    const int scrolling[6] = { PG_SETTINGS, PG_WEATHER, PG_SENSORS, PG_WORLD, PG_RADIO, PG_TIMER };
+    for (int i = 0; i < 6; i++) {
         lv_obj_t *t = s_tiles[scrolling[i]];
         lv_obj_set_scrollbar_mode(t, LV_SCROLLBAR_MODE_AUTO);
         lv_obj_set_style_width(t, 4, LV_PART_SCROLLBAR);

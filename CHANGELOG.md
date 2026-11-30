@@ -5,6 +5,30 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.7.0 – 2026-11-30
+
+### New
+- **Song titles on the radio:** what's playing (when the station sends it) shows on the Radio page, in the clock's bottom line and in the dashboard. Accented letters are shown without accents (the screen font has none).
+- **Sleep sounds: Rain, Sea, White noise.**
+  - They're generated on the clock, so no internet is needed.
+  - Pick them with ◀ ▶ on the Radio page (after your stations) or in the dashboard's Radio card.
+  - Same volume and sleep timer as the radio.
+- **Air quality & pollen** (Open-Meteo, hourly):
+  - "Air: Good (18) / Pollen: grass, moderate" on the weather page and in the dashboard.
+  - Poor air or high pollen also appears as a warning.
+- **Smarter alarms:**
+  - **Skip next alarm:** quick settings button ("Skip Mon 07:00", tap again to undo), or "Skip next" per alarm in the dashboard.
+  - **Not on holidays** per alarm: repeating alarms stay quiet on Hungarian public holidays, including Easter Monday, Good Friday and Whit Monday.
+  - **Shake to stop** (dashboard → Alarms): the alarm stops only when you pick up the clock and shake it. PWR or STOP shows "Shake to stop!"; snooze still works. The dashboard's Stop button always works.
+- **Sun & moon** on the World & events page: moon phase picture, % lit, days to the next full moon, sunrise, sunset and day length.
+- **Kitchen timers:**
+  - 4 named presets (Pasta, Eggs, Tea, Pizza) that can run at the same time.
+  - On the clock: Timer page → scroll down, tap to start or stop.
+  - When one finishes, "Pasta is ready!" appears and it beeps every 15 s until OK.
+  - Names, times and Start/Stop in the dashboard.
+
+---
+
 ## v1.6.1 – 2026-11-30
 
 ### New

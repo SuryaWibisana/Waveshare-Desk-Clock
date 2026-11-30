@@ -1,4 +1,5 @@
 #include "imu.h"
+#include "alarm.h"
 #include "display.h"
 #include "settings.h"
 
@@ -107,6 +108,17 @@ static void imu_task(void *arg)
         float dx = ax - lx, dy = ay - ly, dz = az - lz;
         float jolt = sqrtf(dx * dx + dy * dy + dz * dz);
         int64_t now = esp_timer_get_time();
+
+        /* --- shake: lots of strong movement within 2 s (stops an alarm) --- */
+        {
+            static int energy;                      /* decays, grows with strong jolts */
+            energy += jolt > 0.6f ? 4 : 0;
+            if (energy > 0) energy--;
+            if (energy > 120) {                     /* ~1 s of real shaking */
+                energy = 0;
+                if (alarm_is_ringing()) alarm_shaken();
+            }
+        }
         if (tap_len < 0) {
             if (jolt > tap_threshold(c->tap_sens)) tap_len = 0;
         } else if (jolt > tap_threshold(c->tap_sens) * 0.5f) {

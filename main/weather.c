@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "esp_timer.h"
 #include "clocksave.h"
 #include "settings.h"
 #include "net.h"
@@ -234,6 +235,81 @@ static bool fetch(void)
     return true;
 }
 
+/* ---------------- air quality & pollen ---------------- */
+
+static struct { bool valid; int aqi; float pm25; int lvl; char name[12]; } s_air = { .aqi = -1 };
+
+static int pollen_level(float v, float low, float mod, float high)
+{
+    if (v <= 0) return 0;
+    return v < low ? 1 : v < mod ? 2 : v < high ? 3 : 4;
+}
+
+static void fetch_air(void)
+{
+    const clock_settings_t *cfg = settings_ro();
+    if (cfg->lat == 0 && cfg->lon == 0) return;
+    char url[320];
+    snprintf(url, sizeof(url),
+             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f"
+             "&current=european_aqi,pm2_5,alder_pollen,birch_pollen,grass_pollen,ragweed_pollen,olive_pollen,mugwort_pollen"
+             "&timezone=auto", cfg->lat, cfg->lon);
+    const int MAX = 3072;
+    char *buf = heap_caps_malloc(MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) return;
+    esp_http_client_config_t hc = { .url = url, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 10000 };
+    esp_http_client_handle_t cl = esp_http_client_init(&hc);
+    int len = 0;
+    if (cl && esp_http_client_open(cl, 0) == ESP_OK) {
+        esp_http_client_fetch_headers(cl);
+        if (esp_http_client_get_status_code(cl) == 200) {
+            int r;
+            while (len < MAX - 1 && (r = esp_http_client_read(cl, buf + len, MAX - 1 - len)) > 0) len += r;
+        }
+    }
+    if (cl) { esp_http_client_close(cl); esp_http_client_cleanup(cl); }
+    buf[len] = 0;
+    cJSON *j = len ? cJSON_Parse(buf) : NULL;
+    free(buf);
+    cJSON *cur = j ? cJSON_GetObjectItem(j, "current") : NULL;
+    if (!cur) { ESP_LOGW(TAG, "Air quality: no data"); cJSON_Delete(j); return; }
+
+    /* grains/m3 limits for low / moderate / high (roughly the European pollen scales) */
+    static const struct { const char *key, *name; float l, m, h; } P[] = {
+        { "alder_pollen",   "alder",   10, 100, 1000 }, { "birch_pollen",   "birch",   10, 100, 1000 },
+        { "grass_pollen",   "grass",   10, 50,  150 },  { "ragweed_pollen", "ragweed", 5,  20,  50 },
+        { "olive_pollen",   "olive",   10, 100, 500 },  { "mugwort_pollen", "mugwort", 10, 50,  150 },
+    };
+    int best = 0;
+    char name[12] = "";
+    for (size_t i = 0; i < sizeof(P) / sizeof(P[0]); i++) {
+        cJSON *v = cJSON_GetObjectItem(cur, P[i].key);
+        if (!cJSON_IsNumber(v)) continue;
+        int l = pollen_level((float)v->valuedouble, P[i].l, P[i].m, P[i].h);
+        if (l > best) { best = l; strlcpy(name, P[i].name, sizeof(name)); }
+    }
+    cJSON *aqi = cJSON_GetObjectItem(cur, "european_aqi"), *pm = cJSON_GetObjectItem(cur, "pm2_5");
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_air.valid = true;
+    s_air.aqi = cJSON_IsNumber(aqi) ? aqi->valueint : -1;
+    s_air.pm25 = cJSON_IsNumber(pm) ? (float)pm->valuedouble : -1;
+    s_air.lvl = best;
+    strlcpy(s_air.name, name, sizeof(s_air.name));
+    xSemaphoreGive(s_lock);
+    cJSON_Delete(j);
+}
+
+const char *weather_aqi_text(int a)
+{
+    return a < 0 ? "?" : a < 20 ? "Good" : a < 40 ? "Fair" : a < 60 ? "Moderate" : a < 80 ? "Poor" : a < 100 ? "Very poor" : "Extremely poor";
+}
+
+const char *weather_pollen_text(int l)
+{
+    static const char *t[5] = { "none", "low", "moderate", "high", "very high" };
+    return t[l < 0 ? 0 : l > 4 ? 4 : l];
+}
+
 static void weather_task(void *arg)
 {
     while (1) {
@@ -242,7 +318,14 @@ static void weather_task(void *arg)
         uint32_t wait = RETRY_PERIOD_MS;
         /* HTTPS certificate checks need the correct time */
         if (ns.sta_connected && (ns.time_synced || clocksave_trusted())) {
-            if (fetch()) wait = UPDATE_PERIOD_MS;
+            if (fetch()) {
+                wait = UPDATE_PERIOD_MS;
+                static int64_t air_at;
+                if (!air_at || esp_timer_get_time() - air_at > 60LL * 60 * 1000000) {   /* hourly */
+                    air_at = esp_timer_get_time();
+                    fetch_air();
+                }
+            }
             else if (!s_wx.valid) wait = 30 * 1000;      /* retry sooner while we have nothing */
         } else {
             snprintf(s_err, sizeof(s_err), "%s", ns.sta_connected ? "Waiting for time sync" : "No Wi-Fi");
@@ -266,6 +349,11 @@ void weather_get(weather_t *out)
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     *out = s_wx;
+    out->air_valid = s_air.valid;
+    out->aqi = s_air.aqi;
+    out->pm25 = s_air.pm25;
+    out->pollen_lvl = s_air.lvl;
+    strlcpy(out->pollen, s_air.name, sizeof(out->pollen));
     xSemaphoreGive(s_lock);
     strlcpy(out->err, s_err, sizeof(out->err));
 }
@@ -303,6 +391,8 @@ int weather_warnings(const weather_t *w, char out[][WARN_LEN], int max)
         if (w->day[d].tmin <= frost)                    ADD("Frost %s, %.0f\xC2\xB0", d ? "tomorrow" : "tonight", w->day[d].tmin);
         if (w->day[d].tmax >= heat)                     ADD("Heat %s, %.0f\xC2\xB0", when[d], w->day[d].tmax);
     }
+    if (w->air_valid && w->aqi >= 60)  ADD("%s air quality (AQI %d)", weather_aqi_text(w->aqi), w->aqi);
+    if (w->air_valid && w->pollen_lvl >= 3) ADD("%s %s pollen", w->pollen_lvl >= 4 ? "Very high" : "High", w->pollen);
     #undef ADD
     return n;
 }

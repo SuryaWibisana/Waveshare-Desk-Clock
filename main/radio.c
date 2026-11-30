@@ -38,6 +38,43 @@ static volatile int64_t s_sleep_until;
 static int  s_station;
 static int  s_vol = 40;
 static char s_err[48];
+static char s_title[64];                /* ICY StreamTitle, ASCII only (the font has no accents) */
+
+static const char *const NOISE_NAMES[RADIO_NOISE] = { "Rain", "Sea", "White noise" };
+
+/* UTF-8 -> ASCII for the screen font: accented Latin letters lose the accent */
+static void to_ascii(const char *in, char *out, size_t max)
+{
+    static const char T[] = "AAAAAA?CEEEEIIII?NOOOOO??UUUUY??aaaaaa?ceeeeiiii?nooooo??uuuuy?yAaAaAaCcCcCcCcDd??EeEeEeEeEeGgGgGgGgHh??IiIiIiIiI?IiJjKk?LlLlLlLl??NnNnNnn??OoOoOo??RrRrRrSsSsSsSsTtTt??UuUuUuUuUuUuWwYyYZzZzZzs";   /* U+00C0..U+017F */
+    size_t o = 0;
+    for (const unsigned char *p = (const unsigned char *)in; *p && o + 1 < max; ) {
+        unsigned cp = *p;
+        int len = 1;
+        if (cp >= 0xC0 && cp < 0xE0 && (p[1] & 0xC0) == 0x80) { cp = (cp & 0x1F) << 6 | (p[1] & 0x3F); len = 2; }
+        else if (cp >= 0xE0 && cp < 0xF0 && p[1] && p[2]) { cp = '?'; len = 3; }
+        else if (cp >= 0xF0 && p[1] && p[2] && p[3]) { cp = '?'; len = 4; }
+        if (cp >= 0xC0 && cp < 0x180) cp = (unsigned char)T[cp - 0xC0];
+        else if (cp >= 0x80) cp = cp == 0xA0 ? ' ' : '?';
+        out[o++] = (char)cp;
+        p += len;
+    }
+    out[o] = 0;
+}
+
+/* "StreamTitle='Artist - Song';StreamUrl='';" */
+static void parse_meta(const char *m)
+{
+    const char *p = strstr(m, "StreamTitle='");
+    if (!p) return;
+    p += 13;
+    const char *e = strstr(p, "';");
+    if (!e) e = p + strlen(p);
+    char raw[96];
+    size_t n = (size_t)(e - p) < sizeof(raw) - 1 ? (size_t)(e - p) : sizeof(raw) - 1;
+    memcpy(raw, p, n);
+    raw[n] = 0;
+    to_ascii(raw, s_title, sizeof(s_title));
+}
 
 /* ---------------- network side ---------------- */
 
@@ -122,7 +159,7 @@ static bool stream_once(uint32_t gen, const char *start_url, uint8_t *buf)
         if (esp_transport_connect(t, u.host, u.port, 8000) < 0) { set_err("Can't connect"); goto done; }
         int len = snprintf(head, sizeof(head),
                            "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: DeskClock/1.5\r\n"
-                           "Icy-MetaData: 0\r\nAccept: */*\r\nConnection: close\r\n\r\n", u.path, u.host);
+                           "Icy-MetaData: 1\r\nAccept: */*\r\nConnection: close\r\n\r\n", u.path, u.host);
         if (esp_transport_write(t, head, len, 5000) != len) { set_err("Can't connect"); goto done; }
 
         int body;
@@ -154,15 +191,41 @@ static bool stream_once(uint32_t gen, const char *start_url, uint8_t *buf)
         }
 
         s_err[0] = 0;
+        s_title[0] = 0;
         s_connected = true;
         started = true;
+        /* song titles come in metadata blocks every icy-metaint bytes of audio */
+        const char *mi = find_header(head, "icy-metaint");
+        int metaint = mi ? atoi(mi) : 0, count = 0, meta_left = -1, meta_len = 0;
+        static char meta[512];
         while (gen == s_gen) {
             int n = esp_transport_read(t, (char *)buf, CHUNK, 5000);
             if (n < 0) { set_err("Stream ended"); break; }
             if (n == 0) continue;                       /* timeout: try again */
-            int off = 0;
-            while (off < n && gen == s_gen)             /* wait for room (the decoder sets the pace) */
-                off += xStreamBufferSend(s_sb, buf + off, n - off, pdMS_TO_TICKS(200));
+            int pos = 0;
+            while (pos < n && gen == s_gen) {
+                if (meta_left == 0) {                   /* length byte of a metadata block */
+                    meta_left = buf[pos++] * 16;
+                    meta_len = 0;
+                    if (!meta_left) meta_left = -1;
+                    continue;
+                }
+                if (meta_left > 0) {                    /* metadata text */
+                    int k = n - pos < meta_left ? n - pos : meta_left;
+                    for (int i = 0; i < k; i++) if (meta_len < (int)sizeof(meta) - 1) meta[meta_len++] = buf[pos + i];
+                    pos += k;
+                    meta_left -= k;
+                    if (!meta_left) { meta[meta_len] = 0; parse_meta(meta); meta_left = -1; }
+                    continue;
+                }
+                int k = n - pos;                        /* audio */
+                if (metaint && k > metaint - count) k = metaint - count;
+                int off = 0;
+                while (off < k && gen == s_gen)         /* wait for room (the decoder sets the pace) */
+                    off += xStreamBufferSend(s_sb, buf + pos + off, k - off, pdMS_TO_TICKS(200));
+                pos += k;
+                if (metaint && (count += k) >= metaint) { count = 0; meta_left = 0; }
+            }
         }
     done:
         s_connected = false;
@@ -204,6 +267,29 @@ static void radio_task(void *arg)
 }
 
 /* ---------------- control ---------------- */
+
+bool radio_usable(int st)
+{
+    if (st >= RADIO_COUNT && st < RADIO_TOTAL) return true;
+    return st >= 0 && st < RADIO_COUNT && settings_ro()->stations[st].url[0];
+}
+
+const char *radio_name(int st)
+{
+    if (st >= RADIO_COUNT && st < RADIO_TOTAL) return NOISE_NAMES[st - RADIO_COUNT];
+    if (st < 0 || st >= RADIO_COUNT) return "";
+    const char *n = settings_ro()->stations[st].name;
+    return n[0] ? n : "Station";
+}
+
+int radio_noise_kind(void) { return s_station >= RADIO_COUNT ? s_station - RADIO_COUNT : -1; }
+const char *radio_title(void) { return s_mode == RM_RADIO && radio_noise_kind() < 0 ? s_title : ""; }
+
+bool radio_sleep_due(void)
+{
+    if (s_sleep_until && esp_timer_get_time() > s_sleep_until) { radio_stop(); return true; }
+    return false;
+}
 
 static bool station_ok(int st)
 {
@@ -277,10 +363,18 @@ void radio_audio_ended(void)
 
 void radio_play(int st)
 {
-    if (!station_ok(st)) { set_err("No station set"); return; }
+    bool noise = st >= RADIO_COUNT && st < RADIO_TOTAL;
+    if (!noise && !station_ok(st)) { set_err("No station set"); return; }
+    if (!s_sb) return;
+    if (s_audio_active && noise != (radio_noise_kind() >= 0)) {   /* web <-> sleep sound: restart the audio */
+        radio_stop();
+        for (int i = 0; i < 50 && s_audio_active; i++) vTaskDelay(pdMS_TO_TICKS(20));
+    }
     s_mode = RM_RADIO;
     s_station = st;
-    radio_stream_open(st);
+    s_err[0] = 0;
+    if (noise) { s_want = -1; s_gen++; }
+    else radio_stream_open(st);
     if (settings_ro()->radio_last != st) {
         clock_settings_t *c = heap_caps_malloc(sizeof(*c), MALLOC_CAP_SPIRAM);
         if (c) {
@@ -313,7 +407,7 @@ int  radio_station(void) { return s_station; }
 const char *radio_status(void)
 {
     if (s_mode == RM_RADIO) {
-        if (s_playing && s_connected) return "Playing";
+        if (s_playing && (s_connected || radio_noise_kind() >= 0)) return "Playing";
         return s_err[0] ? s_err : "Connecting...";
     }
     return s_err[0] ? s_err : "Stopped";
@@ -353,7 +447,7 @@ void radio_set_volume(int v)
 void radio_init(void)
 {
     const clock_settings_t *c = settings_ro();
-    s_station = c->radio_last < RADIO_COUNT ? c->radio_last : 0;
+    s_station = c->radio_last < RADIO_TOTAL ? c->radio_last : 0;
     s_vol = c->radio_vol;
     s_sb = xStreamBufferCreateWithCaps(SB_SIZE, 1, MALLOC_CAP_SPIRAM);
     if (!s_sb) { ESP_LOGE(TAG, "no buffer"); return; }

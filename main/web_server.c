@@ -237,6 +237,17 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(ra, "status", radio_status());
     cJSON_AddNumberToObject(ra, "sleep", radio_sleep_left());
     cJSON_AddNumberToObject(ra, "volume", radio_volume());
+    cJSON_AddStringToObject(ra, "title", radio_title());
+    cJSON_AddStringToObject(ra, "name", radio_name(radio_station()));
+    if (w.air_valid) {
+        cJSON *aq = cJSON_AddObjectToObject(r, "air");
+        cJSON_AddNumberToObject(aq, "aqi", w.aqi);
+        cJSON_AddStringToObject(aq, "text", weather_aqi_text(w.aqi));
+        cJSON_AddStringToObject(aq, "pollen", w.pollen);
+        cJSON_AddStringToObject(aq, "pollen_lvl", weather_pollen_text(w.pollen_lvl));
+    }
+    cJSON *kts = cJSON_AddArrayToObject(r, "kt");
+    for (int i = 0; i < KT_COUNT; i++) cJSON_AddItemToArray(kts, cJSON_CreateNumber(ui_kt_left(i)));
 
     if (clocksave_state() != TIME_NONE) {
         const clock_settings_t *c = settings_ro();
@@ -331,6 +342,8 @@ static esp_err_t h_get_settings(httpd_req_t *req)
         cJSON_AddNumberToObject(a, "sound", c->alarms[i].sound);
         cJSON_AddStringToObject(a, "file", c->alarm_file[i]);
         cJSON_AddBoolToObject(a, "gentle", (c->gentle_mask >> i) & 1);
+        cJSON_AddBoolToObject(a, "holiday", (c->holiday_mask >> i) & 1);
+        cJSON_AddBoolToObject(a, "skip", (c->skip_mask >> i) & 1);
         cJSON_AddItemToArray(al, a);
     }
     cJSON_AddNumberToObject(r, "speak_weather", c->speak_weather);
@@ -370,6 +383,14 @@ static esp_err_t h_get_settings(httpd_req_t *req)
     cJSON_AddNumberToObject(r, "ticker_mask", c->ticker_mask);
     cJSON_AddNumberToObject(r, "event_days", c->event_days);
     cJSON_AddNumberToObject(r, "touch_dx", c->touch_dx);
+    cJSON_AddBoolToObject(r, "shake_stop", c->shake_stop);
+    cJSON *kt = cJSON_AddArrayToObject(r, "kt");
+    for (int i = 0; i < KT_COUNT; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "name", c->kt_name[i]);
+        cJSON_AddNumberToObject(o, "secs", c->kt_secs[i]);
+        cJSON_AddItemToArray(kt, o);
+    }
     cJSON_AddNumberToObject(r, "touch_dy", c->touch_dy);
     return send_json(req, r);
 }
@@ -464,6 +485,9 @@ static esp_err_t h_post_settings(httpd_req_t *req)
         copy_u8(a, "min", &c.alarms[i].min, 0, 59);
         copy_u8(a, "days", &c.alarms[i].days, 0, 0x7F);
         copy_u8(a, "sound", &c.alarms[i].sound, 0, 2);
+        cJSON *hd = cJSON_GetObjectItem(a, "holiday"), *sk = cJSON_GetObjectItem(a, "skip");
+        if (cJSON_IsBool(hd)) { if (cJSON_IsTrue(hd)) c.holiday_mask |= 1 << i; else c.holiday_mask &= ~(1 << i); }
+        if (cJSON_IsBool(sk)) { if (cJSON_IsTrue(sk)) c.skip_mask |= 1 << i; else c.skip_mask &= ~(1 << i); }
         cJSON *g = cJSON_GetObjectItem(a, "gentle");
         if (cJSON_IsBool(g)) {
             if (cJSON_IsTrue(g)) c.gentle_mask |= 1 << i;
@@ -511,6 +535,13 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     copy_u8(j, "start_page", &c.start_page, 0, PAGE_IDS - 1);
     copy_u8(j, "ticker_mask", &c.ticker_mask, 0, 15);
     copy_u8(j, "event_days", &c.event_days, 0, 60);
+    copy_bool(j, "shake_stop", &c.shake_stop);
+    cJSON *kta = cJSON_GetObjectItem(j, "kt");
+    for (int i = 0; cJSON_IsArray(kta) && i < KT_COUNT && i < cJSON_GetArraySize(kta); i++) {
+        cJSON *o = cJSON_GetArrayItem(kta, i), *sec = cJSON_GetObjectItem(o, "secs");
+        copy_str(o, "name", c.kt_name[i], sizeof(c.kt_name[i]));
+        if (cJSON_IsNumber(sec) && sec->valueint >= 10 && sec->valueint <= 6 * 3600) c.kt_secs[i] = sec->valueint;
+    }
     cJSON *tx = cJSON_GetObjectItem(j, "touch_dx"), *ty = cJSON_GetObjectItem(j, "touch_dy");
     if (cJSON_IsNumber(tx) && tx->valueint >= -40 && tx->valueint <= 40) c.touch_dx = tx->valueint;
     if (cJSON_IsNumber(ty) && ty->valueint >= -40 && ty->valueint <= 40) c.touch_dy = ty->valueint;
@@ -737,7 +768,7 @@ static esp_err_t h_alarm(httpd_req_t *req)
     char q[32] = "", act[12] = "";
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) httpd_query_key_value(q, "do", act, sizeof(act));
     if (!strcmp(act, "test")) alarm_test();
-    else if (!strcmp(act, "stop")) alarm_stop();
+    else if (!strcmp(act, "stop")) alarm_stop_force();
     else if (!strcmp(act, "snooze")) alarm_snooze();
     cJSON *r = cJSON_CreateObject();
     cJSON_AddBoolToObject(r, "ok", true);
@@ -745,6 +776,22 @@ static esp_err_t h_alarm(httpd_req_t *req)
 }
 
 /* Anything unknown -> redirect to the dashboard (helps phones in AP mode). */
+/* {"i":0}: start / stop kitchen timer 0 */
+static esp_err_t h_ktimer(httpd_req_t *req)
+{
+    AUTH_CHECK(req);
+    char body[48];
+    int n = req->content_len > 0 && req->content_len < (int)sizeof(body) ? httpd_req_recv(req, body, req->content_len) : 0;
+    if (n <= 0) { httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad body"); return ESP_FAIL; }
+    body[n] = 0;
+    cJSON *j = cJSON_Parse(body);
+    cJSON *i = j ? cJSON_GetObjectItem(j, "i") : NULL;
+    if (cJSON_IsNumber(i)) ui_kt_toggle(i->valueint);
+    cJSON_Delete(j);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
 /* {"action":"play","station":1} / {"action":"stop"} / {"volume":40} / {"sleep":30} */
 static esp_err_t h_radio(httpd_req_t *req)
 {
@@ -795,7 +842,7 @@ esp_err_t web_server_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
-    cfg.max_uri_handlers = 16;
+    cfg.max_uri_handlers = 20;
     cfg.recv_wait_timeout = 20;
     cfg.lru_purge_enable = true;
 
@@ -828,6 +875,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/radio",    .method = HTTP_POST, .handler = h_radio },
         { .uri = "/api/log",      .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/log",      .method = HTTP_POST, .handler = h_log },
+        { .uri = "/api/ktimer",   .method = HTTP_POST, .handler = h_ktimer },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);

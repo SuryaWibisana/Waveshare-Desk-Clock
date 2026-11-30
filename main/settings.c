@@ -31,6 +31,12 @@ typedef struct {
 static clock_settings_t s_cfg;
 static SemaphoreHandle_t s_lock;
 static void fix_pages(clock_settings_t *c);
+static void kt_defaults(clock_settings_t *o)
+{
+    static const char *n[KT_COUNT] = { "Pasta", "Eggs", "Tea", "Pizza" };
+    static const uint16_t t[KT_COUNT] = { 480, 360, 180, 720 };
+    for (int i = 0; i < KT_COUNT; i++) { strlcpy(o->kt_name[i], n[i], sizeof(o->kt_name[i])); o->kt_secs[i] = t[i]; }
+}
 
 void settings_defaults(clock_settings_t *o)
 {
@@ -96,6 +102,7 @@ void settings_defaults(clock_settings_t *o)
     o->v8_mark = V8_MARK;
     o->ticker_mask = 0x0F;
     o->event_days = 7;
+    kt_defaults(o);
     static const world_clock_t wc[WORLD_COUNT] = {
         { "Jakarta", "<+07>-7" }, { "Tokyo", "JST-9" }, { "London", "GMT0BST,M3.5.0/1,M10.5.0" },
     };
@@ -170,6 +177,9 @@ void settings_init(void)
             s_cfg.event_days = 7;
         }
         if (s_cfg.touch_dx < -40 || s_cfg.touch_dx > 40) s_cfg.touch_dx = 0;
+        bool kt_any = false;                     /* saved before kitchen timers existed */
+        for (int i = 0; i < KT_COUNT; i++) { s_cfg.kt_name[i][15] = 0; if (s_cfg.kt_secs[i]) kt_any = true; }
+        if (!kt_any) kt_defaults(&s_cfg);
         if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {

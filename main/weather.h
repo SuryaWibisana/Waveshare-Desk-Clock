@@ -42,6 +42,12 @@ typedef struct {
         int   wday;          /* 0 = Sunday */
         float rain_mm, snow_cm, gust;   /* daily sums / max gust */
     } day[WX_DAYS];
+    /* air quality & pollen (separate request, hourly) */
+    bool  air_valid;
+    int   aqi;                /* European AQI, -1 unknown */
+    float pm25;
+    int   pollen_lvl;         /* 0 none, 1 low, 2 moderate, 3 high, 4 very high */
+    char  pollen[12];         /* worst pollen type ("grass") */
 } weather_t;
 
 /* Start background updates (every 15 min, once time is synced). */
@@ -59,3 +65,7 @@ const char *weather_code_text(int code);
    in the settings ("Frost tonight, -3°"). Returns the number written. */
 #define WARN_LEN 40
 int weather_warnings(const weather_t *w, char out[][WARN_LEN], int max);
+
+/* "Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor" */
+const char *weather_aqi_text(int aqi);
+const char *weather_pollen_text(int lvl);

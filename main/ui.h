@@ -16,3 +16,7 @@ void ui_page_step(int dir);       /* -1 = previous page, +1 = next page (wraps) 
 /* A button or the screen is being used: knocks/taps felt or heard now (and for
    1.5 s after) come from that, not from someone knocking to wake the clock. */
 void ui_note_activity(void);
+
+/* kitchen timers (dashboard): seconds left, -1 idle, 0 ready; start / stop */
+int  ui_kt_left(int i);
+void ui_kt_toggle(int i);
