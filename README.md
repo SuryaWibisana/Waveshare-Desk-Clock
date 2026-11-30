@@ -46,7 +46,16 @@ The order, which pages are shown and the start page can be changed in the dashbo
 - **Speaker:** connect a small speaker (about 1 W, 4–8 Ω) to the MX1.25 speaker connector.
 - **Battery:** a 3.7 V Li-ion cell on the MX1.25 battery connector. GPIO2 keeps the board powered and is set high at boot.
 
-## Build & flash (VS Code + ESP-IDF extension)
+## Download ready-made firmware (no build needed)
+GitHub builds the firmware automatically on every change (see the **Actions** tab).
+Open **Releases → "Latest build"** and download:
+- `desk_clock_vX.Y.Z_ota.bin`: install it from the dashboard (**Firmware update**). Settings are kept.
+- `desk_clock_vX.Y.Z_merged.bin`: USB flash at address 0x0, for a new board or to get the newest flash layout (for example the crash-report area). **Erases the settings.**
+- `desk_clock_vX.Y.Z.elf`: only needed to read crash reports.
+
+These builds contain no Wi-Fi password: after a USB flash, join the clock with **Quick settings → Wi-Fi setup** (QR code).
+
+## Build & flash yourself (VS Code + ESP-IDF extension)
 1. Open this folder in VS Code.
 2. Run **ESP-IDF: Set Espressif Device Target** → `esp32s3` (the status bar must show esp32s3).
 3. Run **ESP-IDF: Build, Flash and Monitor**.
@@ -58,25 +67,29 @@ From the command line:
 idf.py set-target esp32s3
 idf.py build flash monitor
 ```
+After pulling a version that changed `sdkconfig.defaults`, delete `sdkconfig` once so the new options are picked up.
+
 If you get errors like `GPIO_NUM_45 undeclared`, the project is being built for the plain ESP32. Run `Remove-Item Env:IDF_TARGET` (PowerShell), then `idf.py fullclean` and `idf.py set-target esp32s3`.
 
 ## Built-in Wi-Fi
 `main/wifi_secrets.h` holds the Wi-Fi used after a fresh flash or a factory reset (see `wifi_secrets.example.h`). It's in `.gitignore`, so don't commit it. Delete the file to go back to the setup hotspot.
 
 ## Updating firmware over Wi-Fi (OTA)
-1. Build in VS Code (`idf.py build`).
-2. In the dashboard go to **Firmware update**, choose **`build/desk_clock.bin`**, then press **Upload & install**.
+1. Download the `_ota.bin` from **Releases → Latest build**, or build it yourself (`build/desk_clock.bin`).
+2. In the dashboard go to **Firmware update**, choose the file, then press **Upload & install**.
 3. The clock restarts with the new firmware. Settings are kept.
 
 The **first** install of this version must be over USB, because the flash layout changed to support OTA. The merged file is refused by OTA on purpose.
 
 ## Crash protection
-- **Rollback:** new firmware installed over Wi-Fi is confirmed after 90 s of healthy running (dashboard reachable). If it crashes first, the bootloader returns to the previous version.
+- **Rollback:** new firmware installed over Wi-Fi is on trial until the dashboard runs (about 20 s). If it crashes first, the bootloader returns to the previous version, and the dashboard says which version failed. A restart or shut-down you start yourself doesn't count as a failure.
+- **Device log:** dashboard → Device log shows starts and their reason, crashes, rollbacks, Wi-Fi and every warning. It survives restarts and crashes and can be downloaded.
+- **Crash report:** after a crash, the log shows the task and code addresses (backtrace). Decode them with the matching `.elf` from the release: `xtensa-esp32s3-elf-addr2line -pfiaC -e desk_clock_vX.Y.Z.elf 0x...`. This needs the `coredump` partition (v1.6.1+), which comes with a USB flash of the merged file.
 - **Safe mode:** after 3 crashes in a row, only the display, Wi-Fi and dashboard run. Upload a fixed firmware, or restart to try again.
 
 ## First-time setup
-1. The screen shows **Setup: join DeskClock-XXXX**.
-2. Join that Wi-Fi with the password `deskclock`, then open **http://192.168.4.1**.
+1. The screen shows a **QR code** (or open **Quick settings → Wi-Fi setup**). Scan it with the phone camera to join the clock's hotspot **DeskClock-XXXX** (password `deskclock`).
+2. The phone opens the setup page by itself. If it doesn't, open **http://192.168.4.1**.
 3. Pick your Wi-Fi and press **Save**. The clock restarts and connects.
 4. Open **http://deskclock.local**, or the IP shown when you tap the screen. Then set your city in **Weather** and set up **Time announcement**.
 
@@ -135,14 +148,17 @@ main/
   clocksave.c      keeps the time over restarts (RTC memory) and power-offs (NVS)
   radio.c          internet radio: HTTP(S) MP3 stream into a PSRAM buffer
   worldtime.c      world clocks (POSIX TZ rules) and event countdowns
+  eventlog.c       device log (PSRAM ring, kept across restarts) + crash report
+  health.c         crash counter, safe mode, update trial / rollback
   web/index.html   dashboard, embedded into the firmware
 ```
 
 ## Notes
 - **Battery %:** estimated from the battery voltage, so treat it as a rough guide.
-- **Weather and HTTPS:** HTTPS needs the correct time, so weather loads only after the first NTP sync.
+- **Weather and HTTPS:** HTTPS needs the correct time, so weather loads only after the first NTP sync (or with a time kept over a restart).
 - **Password:** an optional dashboard password can be turned on under Device (user `admin`). If you forget it, hold PLUS for 10 s to factory reset.
-- **Merged firmware file:** flashing `desk_clock_merged.bin` at 0x0 also erases saved settings (Wi-Fi etc.). For later updates, use `idf.py flash`, which keeps them.
+- **Merged firmware file:** flashing the `_merged.bin` at 0x0 also erases saved settings (Wi-Fi etc.). `idf.py flash` from VS Code keeps them.
+- **Changes per version:** see `CHANGELOG.md`.
 
 ## License
 The firmware source is MIT licensed (see `LICENSE`). Third-party parts keep their own licences:
