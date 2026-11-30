@@ -143,3 +143,9 @@ main/
 ## License
 The firmware source is MIT licensed (see `LICENSE`). Third-party parts keep their own licences:
 LVGL (MIT), minimp3 (CC0), Montserrat font (SIL OFL).
+
+The spoken clips in `main/assets/voice.pcm` were generated with the Piper TTS voice
+`en_US-lessac-medium` (rhasspy/piper-voices). That voice was trained on the Blizzard
+Challenge 2013 Lessac dataset, which is licensed for non-commercial use, so the clips
+are **not** covered by the MIT licence. They are included for hobby / personal use;
+use `tools/gen_voice.py` to regenerate them with another voice if you need to.
