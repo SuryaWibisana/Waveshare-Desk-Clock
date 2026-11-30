@@ -13,6 +13,12 @@ on:
 permissions:
   contents: write
 
+# one build at a time: a newer push cancels the older build, so an older
+# build can't replace the "Latest build" release after a newer one
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
