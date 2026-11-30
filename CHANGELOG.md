@@ -5,6 +5,14 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.7.1 – 2026-11-30
+
+### Fixed
+- Switching between sleep sounds (Rain / Sea / White noise) while one plays now changes the sound.
+- The song title of the previous station no longer stays on screen after switching stations.
+
+---
+
 ## v1.7.0 – 2026-11-30
 
 ### New

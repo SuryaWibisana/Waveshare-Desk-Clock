@@ -708,6 +708,9 @@ static void play_noise(int kind)
     uint32_t n = 0;
     radio_set_playing(true);
     while (!s_abort && radio_is_on() && !radio_sleep_due()) {
+        int k = radio_noise_kind();                          /* switched with < > while playing */
+        if (k < 0) break;                                    /* switched to a web station */
+        if (k != kind) { kind = k; b0 = b1 = b2 = b3 = b4 = b5 = b6 = br = lp = 0; }
         for (int i = 0; i < 320; i++, n++) {
             x ^= x << 13; x ^= x >> 17; x ^= x << 5;
             float w = (int32_t)x * (1.0f / 2147483648.0f);

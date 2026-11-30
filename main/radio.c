@@ -215,7 +215,7 @@ static bool stream_once(uint32_t gen, const char *start_url, uint8_t *buf)
                     for (int i = 0; i < k; i++) if (meta_len < (int)sizeof(meta) - 1) meta[meta_len++] = buf[pos + i];
                     pos += k;
                     meta_left -= k;
-                    if (!meta_left) { meta[meta_len] = 0; parse_meta(meta); meta_left = -1; }
+                    if (!meta_left) { meta[meta_len] = 0; if (gen == s_gen) parse_meta(meta); meta_left = -1; }
                     continue;
                 }
                 int k = n - pos;                        /* audio */
@@ -302,6 +302,7 @@ bool radio_stream_open(int st)
     s_err[0] = 0;
     if (s_mode == RM_OFF) s_mode = RM_ALARM;
     if (s_want != st) {
+        s_title[0] = 0;                          /* the old station's song title */
         s_gen++;
         s_want = st;
     }
@@ -371,6 +372,7 @@ void radio_play(int st)
         for (int i = 0; i < 50 && s_audio_active; i++) vTaskDelay(pdMS_TO_TICKS(20));
     }
     s_mode = RM_RADIO;
+    if (st != s_station) s_title[0] = 0;
     s_station = st;
     s_err[0] = 0;
     if (noise) { s_want = -1; s_gen++; }
