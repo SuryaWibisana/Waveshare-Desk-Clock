@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
 
-set(PROJECT_VER "1.7.1")
+set(PROJECT_VER "1.7.2")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(desk_clock)

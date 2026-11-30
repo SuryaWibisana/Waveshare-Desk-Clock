@@ -2691,7 +2691,6 @@ void ui_init(void)
         lv_obj_set_style_pad_right(t, 3, LV_PART_SCROLLBAR);
     }
     lv_obj_remove_flag(s_tiles[PG_CLOCK], LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_tiles[PG_TIMER], LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(s_tiles[PG_NET], LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_tiles[PG_CLOCK], LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_tiles[PG_CLOCK], clock_clicked, LV_EVENT_SHORT_CLICKED, NULL);

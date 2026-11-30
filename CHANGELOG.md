@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.7.2 – 2026-11-30
+
+### Fixed
+- The Timer page can be scrolled again, so the kitchen timers are reachable.
+
+---
+
 ## v1.7.1 – 2026-11-30
 
 ### Fixed
