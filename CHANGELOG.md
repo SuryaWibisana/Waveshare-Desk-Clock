@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.8.1 – 2026-11-30
+
+### Fixed
+- The Volume control in quick settings now changes the radio (and sleep sounds) while they play. When nothing plays it sets the announcement volume as before.
+
+---
+
 ## v1.8.0 – 2026-11-30
 
 ### New

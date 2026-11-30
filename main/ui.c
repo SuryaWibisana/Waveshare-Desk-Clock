@@ -989,9 +989,12 @@ typedef struct {
 } lvl_ctl_t;
 static lvl_ctl_t q_bri_ctl, q_vol_ctl, r_vol_ctl;
 
+/* the quick-settings Volume controls the radio while it plays */
+static bool lvl_radio(const lvl_ctl_t *c) { return c->is_radio || (c->is_vol && radio_is_on()); }
+
 static int lvl_value(const lvl_ctl_t *c)
 {
-    return c->is_radio ? radio_volume() : c->is_vol ? s_cfg.volume : s_cfg.brightness;
+    return lvl_radio(c) ? radio_volume() : c->is_vol ? s_cfg.volume : s_cfg.brightness;
 }
 
 static void lvl_refresh(lvl_ctl_t *c)
@@ -1018,7 +1021,7 @@ static void lvl_refresh(lvl_ctl_t *c)
 
 static void lvl_set(lvl_ctl_t *c, int lvl)
 {
-    if (c->is_radio) {
+    if (lvl_radio(c)) {
         if (lvl < 0) lvl = 0;
         if (lvl > LVL_STEPS) lvl = LVL_STEPS;
         radio_set_volume(lvl * 20);
@@ -1044,7 +1047,7 @@ static void lvl_step_cb(lv_event_t *e)
 {
     lvl_ctl_t *c = lv_event_get_user_data(e);
     int dir = lv_obj_get_index(lv_event_get_current_target(e)) == 0 ? -1 : 1;
-    if (c->is_radio) {                             /* finer steps for listening */
+    if (lvl_radio(c)) {                            /* finer steps for listening */
         radio_set_volume(radio_volume() / 10 * 10 + dir * 10);
         lvl_refresh(c);
         return;
@@ -2592,7 +2595,7 @@ static void tick_cb(lv_timer_t *t)
         if (s_cfg.tap_wake) s_wake_until = s_last_tap_us + 10LL * 1000 * 1000;
     }
     static int qs_div;
-    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) { lvl_refresh(&q_bri_ctl); q_skip_refresh(); }   /* battery note */
+    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) { lvl_refresh(&q_bri_ctl); lvl_refresh(&q_vol_ctl); q_skip_refresh(); }   /* battery note */
     static int sens_div;
     if (current_page() == PG_SENSORS && ++sens_div % 2 == 0) update_sensors_page();
 
