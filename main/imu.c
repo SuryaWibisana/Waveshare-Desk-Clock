@@ -120,7 +120,7 @@ static void imu_task(void *arg)
             }
         }
         if (tap_len < 0) {
-            if (jolt > tap_threshold(c->tap_sens)) tap_len = 0;
+            if (jolt > tap_threshold(c->tap_sens)) { tap_len = 0; s_dtap = true; }   /* any bump / pick-up wakes */
         } else if (jolt > tap_threshold(c->tap_sens) * 0.5f) {
             if (++tap_len > 8) tap_len = 100;                 /* long shake: not a tap */
         } else {

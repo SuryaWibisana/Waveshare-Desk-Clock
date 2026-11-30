@@ -6,6 +6,8 @@
 #include "power.h"
 #include "clocksave.h"
 #include "radio.h"
+#include <strings.h>
+#include <dirent.h>
 #include "worldtime.h"
 #include "weather.h"
 #include "audio.h"
@@ -384,6 +386,7 @@ static esp_err_t h_get_settings(httpd_req_t *req)
     cJSON_AddNumberToObject(r, "event_days", c->event_days);
     cJSON_AddNumberToObject(r, "touch_dx", c->touch_dx);
     cJSON_AddBoolToObject(r, "shake_stop", c->shake_stop);
+    cJSON_AddStringToObject(r, "voice", c->voice);
     cJSON *kt = cJSON_AddArrayToObject(r, "kt");
     for (int i = 0; i < KT_COUNT; i++) {
         cJSON *o = cJSON_CreateObject();
@@ -536,6 +539,8 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     copy_u8(j, "ticker_mask", &c.ticker_mask, 0, 15);
     copy_u8(j, "event_days", &c.event_days, 0, 60);
     copy_bool(j, "shake_stop", &c.shake_stop);
+    copy_str(j, "voice", c.voice, sizeof(c.voice));
+    for (char *v = c.voice; *v; v++) if (*v == '/' || *v == '\\' || *v == '.') *v = '_';   /* a name, not a path */
     cJSON *kta = cJSON_GetObjectItem(j, "kt");
     for (int i = 0; cJSON_IsArray(kta) && i < KT_COUNT && i < cJSON_GetArraySize(kta); i++) {
         cJSON *o = cJSON_GetArrayItem(kta, i), *sec = cJSON_GetObjectItem(o, "secs");
@@ -569,6 +574,7 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     bool wifi_changed = strcmp(c.ssid, old.ssid) || strcmp(c.pass, old.pass);
     if (strcmp(c.tz, old.tz) || strcmp(c.ntp, old.ntp)) net_apply_time_settings();
     if (strcmp(c.hostname, old.hostname)) net_apply_hostname();
+    if (strcmp(c.voice, old.voice)) audio_voice_reload();
     ui_settings_changed();
 
     ESP_LOGI(TAG, "Settings saved%s", wifi_changed ? " (Wi-Fi changed, rebooting)" : "");
@@ -776,6 +782,28 @@ static esp_err_t h_alarm(httpd_req_t *req)
 }
 
 /* Anything unknown -> redirect to the dashboard (helps phones in AP mode). */
+/* voice packs on the card: voices/<name>.pcm -> ["en_US-kristin", ...] */
+static esp_err_t h_voices(httpd_req_t *req)
+{
+    AUTH_CHECK(req);
+    cJSON *r = cJSON_CreateObject();
+    cJSON *a = cJSON_AddArrayToObject(r, "voices");
+    cJSON_AddBoolToObject(r, "card", storage_mounted());
+    DIR *d = storage_mounted() ? opendir(SD_MOUNT "/voices") : NULL;
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        size_t n = strlen(e->d_name);
+        if (n > 4 && n < 28 && !strcasecmp(e->d_name + n - 4, ".pcm")) {
+            char name[28];
+            memcpy(name, e->d_name, n - 4);
+            name[n - 4] = 0;
+            cJSON_AddItemToArray(a, cJSON_CreateString(name));
+        }
+    }
+    if (d) closedir(d);
+    return send_json(req, r);
+}
+
 /* {"i":0}: start / stop kitchen timer 0 */
 static esp_err_t h_ktimer(httpd_req_t *req)
 {
@@ -876,6 +904,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/log",      .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/log",      .method = HTTP_POST, .handler = h_log },
         { .uri = "/api/ktimer",   .method = HTTP_POST, .handler = h_ktimer },
+        { .uri = "/api/voices",   .method = HTTP_GET,  .handler = h_voices },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);

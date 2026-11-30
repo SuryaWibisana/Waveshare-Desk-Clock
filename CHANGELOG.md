@@ -5,6 +5,19 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.8.0 – 2026-11-30
+
+### New
+- **Choose the voice** (dashboard → Time announcement → Voice, with a Test button):
+  - The built-in voice, or a voice pack from the microSD card (`voices/<name>.pcm`).
+  - Four packs are made automatically on GitHub (Releases → "Voice packs"): US female (Kristin), US male (John), British female (Cori), British male (Northern English).
+  - The licence of each voice is listed in the release notes.
+
+### Changed
+- **"Knock wake" is now "Wake on noise":** one sudden sound (a clap, your voice, a knock) or moving the clock wakes a dark screen for 10 s. Before, it needed two knocks. Still off by default, with the same sensitivity setting.
+
+---
+
 ## v1.7.2 – 2026-11-30
 
 ### Fixed

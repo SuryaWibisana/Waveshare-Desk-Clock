@@ -35,6 +35,7 @@ The order, which pages are shown and the start page can be changed in the dashbo
 - A **setup hotspot** opens when no Wi-Fi is configured. **Quick settings → Wi-Fi setup** shows a QR code: scan it with the phone camera to join the hotspot, and the phone opens the setup page by itself (captive portal).
 - **Quick settings → Shut down** (tap twice) and **Factory reset** (tap 3 times).
 - **Quick settings → Touch calibration** if taps land beside buttons.
+- **Voices (v1.8):** pick the voice in the dashboard. Voice packs (US/UK, female/male) are on the "Voice packs" release: copy them to `voices/` on the microSD card.
 - **v1.7:** radio song titles, sleep sounds (rain / sea / white noise), air quality & pollen, skip next alarm, no alarms on Hungarian holidays, shake to stop, sun & moon, 4 kitchen timers.
 - **Device log** in the dashboard: starts, crashes (with a crash report), rollbacks, Wi-Fi and every warning.
 - **Remembers the time** (v1.5): after a restart the time is exact straight away. After a power-off it shows an estimate in amber ("Time not synced yet") until the internet time arrives. Alarms and announcements wait for a trusted time.

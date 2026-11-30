@@ -1478,7 +1478,7 @@ static void create_settings_page(lv_obj_t *t)
     q_ann = q_switch_row(t, "Announce");
     q_night = q_switch_row(t, "Night mode");
     q_nface = q_switch_row(t, "Red at night");
-    q_knock = q_switch_row(t, "Knock wake");
+    q_knock = q_switch_row(t, "Wake on noise");
 
     lv_obj_t *fl = label(t, &lv_font_montserrat_20, 0xFFFFFF);
     lv_label_set_text(fl, "Clock face");
@@ -2011,9 +2011,9 @@ static void update_sensors_page(void)
     }
     if (s_last_tap_us) {
         int ago = (int)((esp_timer_get_time() - s_last_tap_us) / 1000000);
-        snprintf(buf, sizeof(buf), "Last double knock/tap: %ds ago", ago);
+        snprintf(buf, sizeof(buf), "Last noise / movement: %ds ago", ago);
     } else {
-        snprintf(buf, sizeof(buf), s_cfg.tap_wake ? "Knock twice to test wake-up" : "Knock wake is off");
+        snprintf(buf, sizeof(buf), s_cfg.tap_wake ? "Clap or move the clock to test" : "Wake on noise is off");
     }
     set_text_if(se_tap, buf);
 

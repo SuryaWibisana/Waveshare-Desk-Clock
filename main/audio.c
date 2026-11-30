@@ -44,7 +44,7 @@ static esp_codec_dev_handle_t s_out;
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_lock;     /* one user of the codec at a time */
 
-enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_TIMER, REQ_RADIO };
+enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_TIMER, REQ_RADIO, REQ_VOICE };
 
 /* ---------------- low level ---------------- */
 
@@ -262,11 +262,59 @@ static void play_silence(int ms)
     }
 }
 
+/* ---- voices: the built-in one, or a voice pack from the card ----
+   pack file: "DCV1", u32 clip count, count x (u32 offset, u32 length), PCM (16 kHz mono s16le) */
+typedef struct { uint32_t off, len; } clip_ent_t;
+static const uint8_t    *s_vbase;          /* NULL = built-in */
+static const clip_ent_t *s_vtab;
+static uint8_t          *s_vpack;          /* PSRAM copy of the pack */
+static char              s_vname[24];
+
+static void voice_load(const char *name)
+{
+    if (!strcmp(name, s_vname) && (s_vbase || !name[0])) return;
+    uint8_t *old = s_vpack;
+    s_vbase = NULL; s_vtab = NULL; s_vpack = NULL;
+    free(old);
+    snprintf(s_vname, sizeof(s_vname), "%s", name);
+    if (!name[0]) { ESP_LOGI(TAG, "Voice: built-in"); return; }
+
+    char path[64];
+    snprintf(path, sizeof(path), SD_MOUNT "/voices/%s.pcm", name);
+    FILE *f = fopen(path, "rb");
+    if (!f) { ESP_LOGW(TAG, "Voice %s: no file on the card, using the built-in voice", name); return; }
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = size > 8 && size < 4 * 1024 * 1024 ? heap_caps_malloc(size, MALLOC_CAP_SPIRAM) : NULL;
+    bool ok = buf && fread(buf, 1, size, f) == (size_t)size;
+    fclose(f);
+    uint32_t n = ok ? *(uint32_t *)(buf + 4) : 0;
+    size_t hdr = 8 + (size_t)n * 8;
+    ok = ok && !memcmp(buf, "DCV1", 4) && n == CLIP_COUNT && hdr < (size_t)size;
+    const clip_ent_t *tab = ok ? (const clip_ent_t *)(buf + 8) : NULL;
+    for (uint32_t i = 0; ok && i < n; i++)
+        if ((uint64_t)tab[i].off + tab[i].len > (uint64_t)(size - hdr)) ok = false;
+    if (!ok) {
+        ESP_LOGW(TAG, "Voice %s: not a valid voice pack for this firmware", name);
+        free(buf);
+        return;
+    }
+    s_vpack = buf;
+    s_vtab = tab;
+    s_vbase = buf + hdr;
+    ESP_LOGI(TAG, "Voice: %s (%ld KB)", name, size / 1024);
+}
+
 static void play_clip(voice_clip_t c)
 {
     if (s_abort) return;
-    const int16_t *pcm = (const int16_t *)(voice_pcm_start + voice_clip_tab[c].off);
-    play(pcm, voice_clip_tab[c].len / 2);
+    if (s_vbase) {
+        play((const int16_t *)(s_vbase + s_vtab[c].off), s_vtab[c].len / 2);
+    } else {
+        const int16_t *pcm = (const int16_t *)(voice_pcm_start + voice_clip_tab[c].off);
+        play(pcm, voice_clip_tab[c].len / 2);
+    }
     play_silence(GAP_MS);
 }
 
@@ -764,6 +812,7 @@ static void play_radio(void)
 bool audio_is_announcing(void) { return audio_is_playing() && !s_in_radio; }
 
 void audio_radio_start(void) { send_req(REQ_RADIO); }
+void audio_voice_reload(void) { send_req(REQ_VOICE); }
 void audio_radio_stop(void)  { if (s_in_radio) s_abort = true; }
 void audio_set_volume_now(int v)
 {
@@ -780,6 +829,12 @@ static void audio_task(void *arg)
         const clock_settings_t *cfg = settings_ro();
 
         if (req == REQ_RADIO) { play_radio(); continue; }
+        if (req == REQ_VOICE) {                       /* load the chosen voice (not while a sound plays) */
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            voice_load(settings_ro()->voice);
+            xSemaphoreGive(s_lock);
+            continue;
+        }
         if (req == REQ_BEEP)  { if (!radio_is_on()) beep(cfg->volume, 880.0f, 150); continue; }
         if (req == REQ_TIMER) {
             if (!alarm_is_ringing()) {
@@ -827,5 +882,6 @@ esp_err_t audio_init(void)
     if (xTaskCreate(audio_task, "audio", 6144, NULL, 6, NULL) != pdPASS)   /* above LVGL: no dropouts */
         ESP_LOGE(TAG, "audio task: out of memory");
     ESP_LOGI(TAG, "Audio ready (%d voice clips)", CLIP_COUNT);
+    audio_voice_reload();                        /* voice pack from the card, if chosen */
     return ESP_OK;
 }

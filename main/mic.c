@@ -24,7 +24,7 @@ static volatile bool  s_double;
 
 bool  mic_ok(void)               { return s_ok; }
 float mic_level_dbfs(void)       { return s_db; }
-bool  mic_take_double_knock(void){ bool d = s_double; s_double = false; return d; }
+bool  mic_take_double_knock(void){ bool d = s_double; s_double = false; return d; }   /* now: any sudden peak */
 
 /* sensitivity 0 = low, 1 = medium, 2 = high */
 static void thresholds(int sens, float *ratio, int *abs_peak)
@@ -79,6 +79,7 @@ static void mic_task(void *arg)
             if (peak > abs_peak && rms > floor_rms * ratio && rms > prev_rms * 2.5f) {
                 event_ms = 0;
                 event_peak_rms = rms;
+                s_double = true;                 /* a sudden loud sound (clap, voice, knock) wakes the screen */
             } else {
                 floor_rms = floor_rms * 0.995f + rms * 0.005f;   /* adapt slowly */
                 if (floor_rms < 20) floor_rms = 20;

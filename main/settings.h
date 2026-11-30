@@ -129,6 +129,7 @@ typedef struct {
     bool     shake_stop;        /* a ringing alarm stops only when the clock is shaken */
     char     kt_name[KT_COUNT][16];   /* kitchen timers */
     uint16_t kt_secs[KT_COUNT];
+    char     voice[24];         /* voice pack on the card (voices/<name>.pcm), "" = built-in */
 } clock_settings_t;
 
 typedef enum { FACE_DIGITAL = 0, FACE_ANALOG = 1, FACE_BIG = 2 } face_t;

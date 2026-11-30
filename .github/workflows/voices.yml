@@ -1,0 +1,59 @@
+# Makes the voice packs for the microSD card (voices/<name>.pcm) with Piper TTS
+# and puts them on the "Voice packs" release. Runs when tools/gen_voice.py
+# changes, or by hand (Actions -> Voice packs -> Run workflow).
+name: Voice packs
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/gen_voice.py", ".github/workflows/voices.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Piper and ffmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q piper-tts==1.2.0
+      - name: Make the packs
+        run: |
+          set -e
+          HF=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          mkdir -p models packs
+          echo "# Voice packs" > notes.md
+          echo "Copy the .pcm files into a **voices** folder on the clock's microSD card, then choose the voice in the dashboard (Time announcement)." >> notes.md
+          echo "" >> notes.md
+          # name  path-in-repo  description
+          while read -r NAME PATHP DESC; do
+            [ -z "$NAME" ] && continue
+            echo "== $NAME"
+            curl -sfL "$HF/$PATHP/$NAME.onnx" -o "models/$NAME.onnx" || { echo "skip $NAME"; continue; }
+            curl -sfL "$HF/$PATHP/$NAME.onnx.json" -o "models/$NAME.onnx.json"
+            curl -sfL "$HF/$PATHP/MODEL_CARD" -o "models/$NAME.card" || true
+            SHORT=$(echo "$NAME" | sed 's/-medium$//')
+            python tools/gen_voice.py "models/$NAME.onnx" "packs/$SHORT.pcm" --pack
+            LIC=$(grep -iE "license|dataset" "models/$NAME.card" 2>/dev/null | head -3 | tr '\n' ' ')
+            echo "- **$SHORT**: $DESC. ${LIC}" >> notes.md
+          done <<'LIST'
+          en_US-kristin-medium  en/en_US/kristin/medium  US English, female
+          en_US-john-medium  en/en_US/john/medium  US English, male
+          en_GB-cori-medium  en/en_GB/cori/medium  British English, female
+          en_GB-northern_english_male-medium  en/en_GB/northern_english_male/medium  British English, male
+          LIST
+          ls -la packs
+          cat notes.md
+      - name: Publish the "Voice packs" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete voices --cleanup-tag --yes || true
+          gh release create voices packs/*.pcm --title "Voice packs" --notes-file notes.md --target "$GITHUB_SHA"

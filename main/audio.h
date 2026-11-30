@@ -44,3 +44,6 @@ void audio_alarm_ramp(bool on, int target);
 void audio_radio_start(void);
 void audio_radio_stop(void);
 void audio_set_volume_now(int v);
+
+/* (Re)load the voice chosen in the settings (built-in or a pack on the card). */
+void audio_voice_reload(void);

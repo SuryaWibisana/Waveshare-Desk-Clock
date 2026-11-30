@@ -159,6 +159,10 @@
     </div>
     <div class="chk"><input type="checkbox" id="sd_chime"><span>Use <b>chime.mp3</b> / <b>chime.wav</b> from microSD if present</span></div>
     <div class="hint" id="sd_hint">Put chime.mp3 (or a 16-bit WAV) in the card's root folder. Max 15 s.</div>
+    <label for="voice">Voice</label>
+    <div class="row"><select id="voice"><option value="">Built-in (US, female)</option></select>
+      <button id="voice_test" style="flex:0 0 auto">🔊 Test</button></div>
+    <div class="hint" id="voice_hint">More voices: download the voice packs (Releases → "Voice packs") and copy the .pcm files into a <b>voices</b> folder on the microSD card.</div>
     <label for="speak_weather">Say the weather after the time</label>
     <select id="speak_weather">
       <option value="0">Never</option>
@@ -319,9 +323,9 @@
     <label for="scr_timeout">Screen off on battery after</label>
     <select id="scr_timeout"><option value="0">Never</option><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
     <div class="hint">Without touches or button presses. A button, a touch, an alarm or the timer turns it back on.</div>
-    <div class="chk"><input type="checkbox" id="tap_wake"><span>Knock twice to wake a dark screen (10 s)</span></div>
+    <div class="chk"><input type="checkbox" id="tap_wake"><span>Wake a dark screen (10 s) on a sudden sound (clap, voice) or when the clock is moved</span></div>
     <div id="tap_box">
-      <label for="tap_sens">Knock / tap sensitivity</label>
+      <label for="tap_sens">Sensitivity</label>
       <select id="tap_sens"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select>
       <div class="hint">Uses the microphone and the motion sensor. Sound is only measured on the clock, never recorded or sent.</div>
     </div>
@@ -519,6 +523,17 @@ $("log_dl").onclick=async()=>{
   a.download="deskclock_log_"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")+".txt"; a.click();
 };
 $("log_clr").onclick=async()=>{ if(!confirm("Clear the device log?")) return; await api("/api/log",{}); loadLog(); };
+async function loadVoices(cur){
+  try{ const v=await (await fetch("/api/voices")).json(); const sel=$("voice");
+    sel.innerHTML='<option value="">Built-in (US, female)</option>';
+    const label=n=>{ const m=n.match(/^en_(US|GB)-([a-z_]+)/i); return m ? `${m[2][0].toUpperCase()+m[2].slice(1).replace(/_/g," ")} (${m[1]})` : n; };
+    v.voices.forEach(n=>{ const o=document.createElement("option"); o.value=n; o.textContent=label(n); sel.appendChild(o); });
+    if(cur && !v.voices.includes(cur)){ const o=document.createElement("option"); o.value=cur; o.textContent=cur+" (not on the card)"; sel.appendChild(o); }
+    sel.value=cur||"";
+    if(!v.card) $("voice_hint").innerHTML="No microSD card: only the built-in voice. "+$("voice_hint").innerHTML;
+  }catch(e){}
+}
+$("voice_test").onclick=async()=>{ await save(); setTimeout(()=>$("testsound").click(), 800); };
 let kts=[];
 function renderKts(){
   const box=$("kts"); box.innerHTML="";
@@ -674,6 +689,7 @@ async function loadSettings(){
   $("speak_weather").value=s.speak_weather||0; $("scr_timeout").value=s.scr_timeout||0;
   $("warn_en").checked=s.warn_en; $("warn_frost").value=s.warn_frost; $("warn_wind").value=s.warn_wind;
   $("warn_rain").value=s.warn_rain; $("warn_heat").value=s.warn_heat; $("warn_en").onchange();
+  loadVoices(s.voice||"");
   kts=s.kt||[]; renderKts(); $("shake_stop").checked=!!s.shake_stop;
   alarms=s.alarms; loadSounds();
   $("sunrise_min").value=s.sunrise_min; $("night_face").checked=s.night_face;
@@ -701,7 +717,7 @@ async function save(){
     clock_face:+$("clock_face").value, alarms:alarms,
     sunrise_min:+$("sunrise_min").value, night_face:$("night_face").checked, auth_en:$("auth_en").checked,
     tap_wake:$("tap_wake").checked, tap_sens:+$("tap_sens").value,
-    kt:kts, shake_stop:$("shake_stop").checked,
+    kt:kts, shake_stop:$("shake_stop").checked, voice:$("voice").value,
     ticker_mask:["tk_rain","tk_warn","tk_radio","tk_event"].reduce((m,k,i)=>m|($(k).checked?1<<i:0),0),
     event_days:+$("event_days").value,
     speak_weather:+$("speak_weather").value, scr_timeout:+$("scr_timeout").value,

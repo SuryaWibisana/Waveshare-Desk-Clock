@@ -180,6 +180,7 @@ void settings_init(void)
         bool kt_any = false;                     /* saved before kitchen timers existed */
         for (int i = 0; i < KT_COUNT; i++) { s_cfg.kt_name[i][15] = 0; if (s_cfg.kt_secs[i]) kt_any = true; }
         if (!kt_any) kt_defaults(&s_cfg);
+        s_cfg.voice[sizeof(s_cfg.voice) - 1] = 0;
         if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {
