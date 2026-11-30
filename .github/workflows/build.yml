@@ -1,0 +1,51 @@
+# Builds the firmware on GitHub's servers on every push (free for public repos).
+# - Every push: the .bin files are attached to the run (Actions tab -> run -> Artifacts).
+# - Push a tag like v1.6.0: a GitHub Release is created with the .bin files.
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with ESP-IDF 5.5.2
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.2
+          target: esp32s3
+          command: >-
+            idf.py build &&
+            cd build &&
+            python -m esptool --chip esp32s3 merge_bin -o merged.bin @flash_args
+
+      - name: Name the files with the version
+        id: ver
+        run: |
+          VER=$(grep -oP 'PROJECT_VER "\K[^"]+' CMakeLists.txt)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          mkdir out
+          sudo cp build/desk_clock.bin "out/desk_clock_v${VER}_ota.bin"
+          sudo cp build/merged.bin "out/desk_clock_v${VER}_merged.bin"
+          sudo chown -R "$USER" out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desk_clock_v${{ steps.ver.outputs.ver }}
+          path: out/*.bin
+
+      - name: Release (only for tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.bin
+          generate_release_notes: true
