@@ -1,2 +1,145 @@
-# Waveshare-Desk-Clock
-ESP32-S3 desk clock for the Waveshare ESP32-S3-Touch-LCD-1.54: NTP time, weather, alarms with sunrise light, spoken time, internet radio, world clocks and a web dashboard. ESP-IDF 5.5 + LVGL 9.
+# ESP32 Desk Clock: Waveshare ESP32-S3-Touch-LCD-1.54
+
+An NTP-synced desk clock with a weather page, spoken time announcements, a battery status bar and a web dashboard.
+Built for ESP-IDF 5.5.x with LVGL 9.
+
+## Pages (swipe or MINUS/PLUS)
+Default order: **Quick settings ← Clock → Weather → World & events → Radio → Timer → Network → Sensors.**
+The order, which pages are shown and the start page can be changed in the dashboard (**Pages**). The clock page is always shown.
+
+## Features
+- **Clock page** with three faces: **Digital**, **Analog** and **Big digits**. Time comes from the internet (NTP) and handles timezones and DST. The date defaults to day.month.year.
+- **Quick settings page** (left of the clock): brightness, volume (beeps when you let go), mute announcements, night mode on/off, and clock face.
+- **Alarms:** 4 alarms, each with its own weekdays (or once only). Sound is chime + voice, or `alarm.wav` from microSD. Snooze is 9 min (MINUS/PLUS or the on-screen button). Stop with PWR or the on-screen button. Alarms stop by themselves after 10 min.
+- **Timer / stopwatch page** with ±1 min / +5 min buttons. The clock beeps and jumps to the timer when time's up.
+- **Rain warning** on the clock page, e.g. "Rain in ~20 min" (Open-Meteo 15-minute forecast).
+- **Night mode** works from fixed hours, or from **sunset to sunrise** at your weather location.
+- **Battery care:** a low-battery warning, a "Battery full" note, and half brightness on battery (optional).
+- **Face-down = screen off** (motion sensor). Pick the clock up and the screen comes back on.
+- **Firmware update in the browser (OTA)** that keeps your settings.
+- **Red night face:** during night mode the clock shows dim red big digits.
+- **Sunrise light:** the screen glows from deep red through orange to warm white in the 10–30 min before an alarm.
+- **Hourly forecast:** scroll down on the weather page for the next 12 hours.
+- **MP3 sounds from microSD:** `chime.mp3`, `alarm.mp3`, or any file in a `sounds/` folder, chosen per alarm.
+- **Settings backup/restore** and an **optional dashboard password** (user `admin`).
+- **Weather page:** a large icon, the temperature, the condition, high/low, humidity and wind, plus a 3-day forecast. Data comes from Open-Meteo, which is free and needs no API key, and it updates every 15 minutes.
+- **Swipe** left/right between pages, or use the **MINUS / PLUS** buttons.
+- **Status bar** at the top, at the bottom, or hidden. It shows Wi-Fi state, battery % and a battery icon, plus a ⚡ charging indicator. On the weather page it also shows a small clock.
+- **Time announcements:** a chime and/or an English voice saying, e.g., "It's three fifteen PM".
+  - Intervals: off, every 5 / 10 / 15 / 30 min, at :45 past each hour, or hourly.
+  - Also adjustable: volume, quiet hours, and a test button.
+- **Network page** (third page): SSID, signal strength, IP, web address, last time sync, battery voltage, microSD and uptime. The status bar shows Wi-Fi signal as 1–4 bars.
+- **Auto-rotate** with the built-in QMI8658 motion sensor. You can also pick a fixed 0/90/180/270° rotation.
+- **Custom chime:** put `chime.wav` on a microSD card to replace the built-in chime.
+- **Web dashboard** at `http://deskclock.local` or the device IP, for every setting.
+- A **setup hotspot** opens when no Wi-Fi is configured.
+- **Remembers the time** (v1.5): after a restart the time is exact straight away. After a power-off it shows an estimate in amber ("Time not synced yet") until the internet time arrives. Alarms and announcements wait for a trusted time.
+- **Internet radio** (v1.5): Radio page with station ◀ ▶, Play/Stop, volume and a 15/30/60 min sleep timer. 4 stations editable in the dashboard (MP3 streams). A station can also be an alarm sound (falls back to the chime).
+- **World & events page** (v1.5): 3 world clocks and up to 6 countdowns (one-time or yearly). The nearest event shows on the clock page.
+- **Weather warnings** (v1.5): frost, wind gusts, storms, heavy rain, snow and heat for today/tomorrow, with adjustable limits. They take turns with the rain note, the radio and the next event on the clock page.
+- **Gentle alarms, spoken weather, battery screen timeout and battery time estimate** (v1.5).
+
+## Hardware notes
+- **Speaker:** connect a small speaker (about 1 W, 4–8 Ω) to the MX1.25 speaker connector.
+- **Battery:** a 3.7 V Li-ion cell on the MX1.25 battery connector. GPIO2 keeps the board powered and is set high at boot.
+
+## Build & flash (VS Code + ESP-IDF extension)
+1. Open this folder in VS Code.
+2. Run **ESP-IDF: Set Espressif Device Target** → `esp32s3` (the status bar must show esp32s3).
+3. Run **ESP-IDF: Build, Flash and Monitor**.
+
+The first build downloads LVGL, esp_lvgl_port, the CST816 touch driver, mDNS and esp_codec_dev from the component registry.
+
+From the command line:
+```
+idf.py set-target esp32s3
+idf.py build flash monitor
+```
+If you get errors like `GPIO_NUM_45 undeclared`, the project is being built for the plain ESP32. Run `Remove-Item Env:IDF_TARGET` (PowerShell), then `idf.py fullclean` and `idf.py set-target esp32s3`.
+
+## Built-in Wi-Fi
+`main/wifi_secrets.h` holds the Wi-Fi used after a fresh flash or a factory reset (see `wifi_secrets.example.h`). It's in `.gitignore`, so don't commit it. Delete the file to go back to the setup hotspot.
+
+## Updating firmware over Wi-Fi (OTA)
+1. Build in VS Code (`idf.py build`).
+2. In the dashboard go to **Firmware update**, choose **`build/desk_clock.bin`**, then press **Upload & install**.
+3. The clock restarts with the new firmware. Settings are kept.
+
+The **first** install of this version must be over USB, because the flash layout changed to support OTA. The merged file is refused by OTA on purpose.
+
+## Crash protection
+- **Rollback:** new firmware installed over Wi-Fi is confirmed after 90 s of healthy running (dashboard reachable). If it crashes first, the bootloader returns to the previous version.
+- **Safe mode:** after 3 crashes in a row, only the display, Wi-Fi and dashboard run. Upload a fixed firmware, or restart to try again.
+
+## First-time setup
+1. The screen shows **Setup: join DeskClock-XXXX**.
+2. Join that Wi-Fi with the password `deskclock`, then open **http://192.168.4.1**.
+3. Pick your Wi-Fi and press **Save**. The clock restarts and connects.
+4. Open **http://deskclock.local**, or the IP shown when you tap the screen. Then set your city in **Weather** and set up **Time announcement**.
+
+## Auto-rotate setup
+1. In the dashboard under **Display → Screen rotation**, choose **Auto**.
+2. Stand the clock upright the way you normally use it, then press **Calibrate**.
+3. Turn the clock. After about 0.7 s the screen follows, and touch follows too. When the clock lies flat, the screen keeps its last rotation.
+4. If 90° and 270° come out swapped, tick **Reverse direction**.
+
+## Sounds on the microSD card (FAT32)
+```
+/chime.mp3          announcement chime (or chime.wav), max 15 s
+/alarm.mp3          default alarm sound (or alarm.wav), max 60 s
+/sounds/*.mp3       extra alarm sounds, pick one per alarm in the dashboard
+```
+- **MP3:** any bitrate, mono or stereo, with or without ID3 tags (decoded with minimp3).
+- **WAV:** 16-bit PCM.
+- Everything is converted to 16 kHz mono for the speaker.
+- File names up to 30 characters.
+- The card is read at boot, so restart after changing it.
+
+## Controls
+| Input | Action |
+|---|---|
+| Swipe left/right | Change page |
+| Tap screen | Show IP / dashboard address (wakes the screen if off) |
+| MINUS (left) | Previous page, **snooze** while ringing |
+| PLUS (right) | Next page, **snooze** while ringing |
+| PLUS hold 10 s | Factory reset |
+| PWR (middle) short | Screen off / on, **stops a ringing alarm** |
+| PWR hold 2 s | Power off (on battery) |
+
+The MINUS/PLUS directions can be swapped in the dashboard.
+
+## Project layout
+```
+main/
+  board.h          pin map (matches Waveshare's pinout)
+  display.c        ST7789 LCD, CST816 touch, PWM backlight, LVGL port, shared I2C bus
+  ui.c             pages (tileview), status bar, clock + weather screens
+  weather.c        Open-Meteo fetch over HTTPS
+  weather_icons.c  generated weather icons (tools/gen_icons.py)
+  audio.c          ES8311 codec via esp_codec_dev, chime, voice, announcement scheduler
+  voice_clips.h    index into assets/voice.pcm (tools/gen_voice.py, Piper TTS)
+  power.c          battery voltage / charging status
+  net.c            Wi-Fi STA + fallback AP, SNTP, mDNS
+  web_server.c     REST API
+  settings.c       settings in NVS (new fields are appended, so old settings still load)
+  buttons.c        MINUS / PWR / PLUS
+  imu.c            QMI8658 accelerometer -> auto-rotation
+  storage.c        microSD (SDMMC 4-bit) mount
+  alarm.c          alarms, snooze
+  font_big_104.c   big digits for the "Big" face (Montserrat, lv_font_conv)
+  minimp3.h        MP3 decoder (CC0, github.com/lieff/minimp3), built by mp3_impl.c
+  clocksave.c      keeps the time over restarts (RTC memory) and power-offs (NVS)
+  radio.c          internet radio: HTTP(S) MP3 stream into a PSRAM buffer
+  worldtime.c      world clocks (POSIX TZ rules) and event countdowns
+  web/index.html   dashboard, embedded into the firmware
+```
+
+## Notes
+- **Battery %:** estimated from the battery voltage, so treat it as a rough guide.
+- **Weather and HTTPS:** HTTPS needs the correct time, so weather loads only after the first NTP sync.
+- **Password:** an optional dashboard password can be turned on under Device (user `admin`). If you forget it, hold PLUS for 10 s to factory reset.
+- **Merged firmware file:** flashing `desk_clock_merged.bin` at 0x0 also erases saved settings (Wi-Fi etc.). For later updates, use `idf.py flash`, which keeps them.
+
+## License
+The firmware source is MIT licensed (see `LICENSE`). Third-party parts keep their own licences:
+LVGL (MIT), minimp3 (CC0), Montserrat font (SIL OFL).

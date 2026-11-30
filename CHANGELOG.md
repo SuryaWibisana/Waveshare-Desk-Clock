@@ -1,0 +1,240 @@
+# Desk Clock – Changelog
+
+Firmware for the Waveshare ESP32-S3-Touch-LCD-1.54.
+Versions before 1.3.0 had no version number inside the firmware; they are numbered here after the fact.
+
+---
+
+## v1.5.1 – 2026-11-29
+
+### Fixed
+- **Buttons did nothing while the radio played** (touch still worked). MINUS/PLUS change pages again, and PWR turns the screen off/on while the radio keeps playing. Buttons and taps still silence announcements and test sounds.
+
+### Changed
+- **Calmer clock page:** the bottom shows **one line at a time**. Important notes (no Wi-Fi, time not synced, low battery, snoozed) replace the rotating line while they apply.
+- "Battery full" is no longer shown on the clock page; the green battery icon in the status bar already says it.
+- The next event only appears when it's **a week away or less** (adjustable: the day before, 3 days, a week, 2 weeks, a month, or always).
+- Dashboard → Display: choose what the bottom line may show (rain, warnings, radio, next event).
+
+---
+
+## v1.5.0 – 2026-11-29
+
+### New
+- **The clock remembers the time.**
+  - After a restart (update, crash, Restart button) the time is exact immediately, even without Wi-Fi.
+  - After a power-off it shows the last saved time plus an estimate, with the digits in **amber** and "Time not synced yet" underneath. It turns normal as soon as the internet time arrives.
+  - Alarms and announcements wait until the time is trusted, so nothing rings at a guessed time.
+- **Internet radio** – new **Radio** page:
+  - ◀ ▶ to choose a station, big Play/Stop, its own volume (10 % steps) and a **sleep timer** (15 / 30 / 60 min).
+  - Presets: **Rock Radio** and **Radio Blanik**. Up to 4 stations can be edited in the dashboard (MP3 streams only).
+  - The dashboard has Play/Stop, station, volume and sleep too.
+  - An alarm can use a station as its sound. If the station doesn't play within 8 s, the chime rings instead.
+  - Buttons and taps don't stop the radio (only Stop, the sleep timer, an alarm or the countdown timer do).
+- **World & events page:** clocks for **Jakarta, Tokyo and London** (editable, any of the dashboard's time zones) with the difference from your time, and up to 6 **countdowns** (one-time or yearly; presets Christmas and New Year). The nearest event shows on the clock page.
+- **Weather warnings** for today and tomorrow: frost, wind gusts, storms, heavy rain, snow and heat. The limits are set in the dashboard (Weather). Shown on the clock page and in the dashboard status.
+- **Ticker line on the clock page:** rain, warnings, the radio station and the next event take turns every 5 s.
+- **Gentle alarm** (per alarm, on by default): the volume rises from quiet to full over 30 s.
+- **Spoken weather** after announcements and/or alarms, e.g. "…3 degrees, cloudy, rain expected soon" (dashboard → Time announcement).
+- **Screen timeout on battery:** 1 / 2 / 5 / 10 min or never (dashboard → Display). The first touch or button press only wakes the screen; alarms and the timer wake it too.
+- **Battery time estimate:** "~7 h left" on battery, "full in ~1 h" while charging. It needs about 20 minutes of measurements first. Shown on the Network and Sensors pages and in the dashboard.
+- **Pages can be rearranged** in the dashboard: order (▲ ▼), show/hide, and the start page after power-on. The clock page can't be hidden.
+
+### Changed
+- Touching a dark screen (screen off, timeout or night brightness 0) now only wakes it, instead of also pressing whatever was under your finger.
+- Weather downloads also start with a remembered exact time (before NTP), so the certificate check works sooner after a restart.
+- Under the hood: large buffers moved from internal RAM to PSRAM. This build uses less internal RAM than v1.4.8, even with the radio (141 KB vs 151 KB static).
+
+### Notes
+- Settings from older versions load as before; the new options start with their defaults.
+- No PowerPoint guide update in this release.
+
+---
+
+## v1.4.8 – 2026-11-29
+
+### Changed
+- **Web dashboard adapts to the screen:** phones keep the single column. On a PC (window 980 px or wider) the cards are arranged in columns, with a side menu that jumps to each section and highlights where you are.
+- **Clock:** the ▼ arrows are gone from the Sensors and Quick-settings titles (they looked like a dropdown). Pages that scroll now show a thin scroll bar on the right edge instead. The weather page has a "Next hours" heading above the hourly list.
+
+---
+
+## v1.4.7 – 2026-11-29
+
+Found by rendering every screen of the real UI code on a PC (see the user guide).
+
+### Fixed
+- **The rain warning never appeared on the clock page.** The bottom text area was only one line tall, so "Rain in ~20 min" was cut off.
+- On the big-digit face, the rain line no longer overlaps the date. It also stays hidden while setup instructions or the IP address are shown.
+- "Knock wake" no longer runs into its switch on the quick-settings page.
+- Network page: long values are cut with "…" instead of wrapping (microSD size is now in GB).
+- The bell icon no longer overlaps "setup" in the status bar.
+- Page dots no longer cover the last line of content, and the weather page's "hourly" hint sits in the corner and hides once you scroll.
+
+---
+
+## v1.4.6 – 2026-11-29
+
+### Changed
+- **Knock to wake is now opt-in:** off by default, with an on/off switch on the quick-settings page ("Knock to wake") and in the dashboard (Display). Settings saved earlier keep their value, so switch it off once if it's on.
+- **Alarm screen:** SNOOZE | STOP | SNOOZE moved to the **top edge**, right under the MINUS / PWR / PLUS buttons. The alarm name and time are below.
+
+---
+
+## v1.4.5 – 2026-11-29
+
+### Fixed
+- **PWR didn't turn the screen off.** The button's press and release were felt by the motion sensor, and their clicks heard by the microphone, as a "double knock", which woke the screen again straight away. Knocks and taps are now ignored:
+  - while the screen is on (a double knock only wakes a dark screen), and
+  - while a button or the screen is being used, and for 1.5 s afterwards.
+- **Brightness jumped back on battery.** Changing brightness on battery briefly showed the new level, then fell back to 35 %. Battery saving now **halves** the chosen brightness instead of capping it at 35 %, so adjusting always works and never jumps. While it's active, the quick-settings page shows the actual level under the bars.
+
+---
+
+## v1.4.4 – 2026-11-29
+
+### New
+- **Knock twice to wake.** Two knocks within about half a second, e.g. on the table next to the clock, turn a dark screen on for 10 s: after the PWR button, or at night with night brightness 0.
+  - Detected by the **microphone** and the **motion sensor** together. Sensitivity is Low / Medium / High in the dashboard, and the feature can be switched off.
+  - Sound is only measured on the clock (loudness every 10 ms), never recorded or sent anywhere. The clock's own speaker is ignored.
+- **Sensors page** (after Network, scrolls down):
+  - Motion: pose and rotation, X/Y/Z bars.
+  - Chip temperature.
+  - Live sound level and the time of the last double knock/tap.
+  - Battery voltage with a graph of the last hour.
+- **Alarm screen:** **SNOOZE | STOP | SNOOZE** along the bottom, lined up with the MINUS / PWR / PLUS buttons.
+
+### Changed
+- **Buttons interrupt sound immediately.** Stop/Snooze silence an alarm at once, voice included, with a 0.1 s fade. Any button or screen tap silences a time announcement.
+- **Face-down detection** direction is corrected in firmware: leave "Reverse face-down detection" **unticked**.
+- The microphone and speaker now share the audio bus the way Waveshare's demo does, and the amplifier is switched only while sound plays.
+
+---
+
+## v1.4.3 – 2026-11-29
+
+### Changed
+- **Brightness and volume on the quick-settings page:** the sliders are replaced by **5 rising bars** plus two big **− / +** buttons underneath.
+  - Each step is 20 %. You can also tap a bar to jump straight to that level.
+  - Brightness goes from 1 to 5 bars, so the screen never turns fully dark. Volume goes from 0 bars ("Off") to 5 and beeps at every step so you can hear the level.
+
+---
+
+## v1.4.2 – 2026-11-29
+
+> **Flash once over USB** (`_merged.bin`): this version brings a new bootloader for automatic rollback. Afterwards, Wi-Fi updates work as before.
+
+### Fixed
+- **Web dashboard didn't load (v1.4.1).** The clock ran out of internal RAM, and the web server, started last, couldn't get memory.
+
+### Protection against this kind of problem
+- **Automatic rollback:** a new firmware is "on trial" for 90 s. If it crashes or the dashboard doesn't come up, the clock returns to the previous working version by itself.
+- **Safe mode:** after 3 crashes in a row, only the display, Wi-Fi and the dashboard start, so a fixed firmware can always be installed. A warning is shown on the clock and in the dashboard.
+- **Dashboard first:** at boot, Wi-Fi and the web server now start before sound, alarms, sensors, SD card and weather. Those extras switch themselves off if they can't get memory.
+- **Web server retries** every 5 s if it can't start.
+- **Much less internal RAM used:** the display library heap and three background tasks moved to PSRAM, and the display/audio buffers were trimmed. Static internal RAM use dropped from 211 KB to 149 KB.
+- **RAM monitoring:** free and lowest-ever internal RAM appear on the Network page and in the dashboard, with a "Low memory" warning.
+- **Release check:** the build script now refuses to package a build that uses too much internal RAM.
+
+### New
+- Quick-settings page: **Test alarm** and **Restart** buttons (tap twice to restart), and the **version number** at the bottom.
+- Dashboard: firmware status ("testing" / "confirmed").
+
+---
+
+## v1.4.1 – 2026-11-29
+
+### Fixed
+- **MP3 playback crackled and restarted the clock.** The MP3 decoder kept a 16 KB work buffer on the task stack, but the sound tasks only had 4 KB. It overwrote memory on every frame, which caused the crackling and then a crash. The buffer is now allocated once in PSRAM; the decoder's stack use dropped from 16.6 KB to 0.4 KB.
+
+### Changed
+- Larger audio output buffer (~240 ms), so reading the SD card or decoding never leaves gaps.
+- The audio and alarm tasks have more stack and run at a higher priority than the display, which prevents dropouts while the screen is busy.
+
+---
+
+## v1.4.0 – 2026-11-29
+
+### New
+- **Bigger quick-settings page.** Full-width sliders with large knobs and % values, big switches, a larger clock-face picker and a "Test announcement" button. The page scrolls vertically; swiping left/right still changes pages.
+- **Red night face.** During night mode the clock switches to dim red big digits, and the status bar and page dots fade. It's toggled on the quick-settings page ("Red at night") or in the dashboard.
+- **Sunrise light before alarms.** The screen glows deep red → orange → warm white while the brightness ramps from 3 % to 100 %. It starts 10/15/20/30 min before the alarm (default 15), or can be turned off. Lying face down cancels it.
+- **Hourly forecast.** Scroll down on the weather page for the next 12 hours: time, icon, chance of rain and temperature.
+- **MP3 support on microSD** (minimp3 decoder):
+  - `chime.mp3` replaces the announcement chime (max 15 s).
+  - `alarm.mp3` is the default alarm sound (max 60 s).
+  - Files in a `sounds/` folder can be picked **per alarm** in the dashboard.
+  - WAV still works. Long file names are supported.
+- **Settings backup/restore** in the dashboard (Device section). The file includes your passwords.
+- **Optional dashboard password.** HTTP login with user `admin`; off by default. Holding PLUS for 10 s (factory reset) removes it.
+
+### Changed
+- Stopping or snoozing an alarm now cuts the sound off immediately.
+- The Network page and dashboard show which chime/alarm files were found on the card.
+
+---
+
+## v1.3.1 – 2026-11-29
+
+### Fixed
+- **Weather stuck on "Loading…".** HTTPS ran out of internal RAM. TLS and Wi-Fi/LwIP buffers now use PSRAM, and the weather task has a larger stack.
+
+### Changed
+- When weather can't load, the reason is shown on the weather page and in the dashboard.
+- Retries every 30 s while no weather has loaded yet.
+- The dashboard shows free internal RAM.
+
+---
+
+## v1.3.0 – 2026-11-29
+
+> First install of this version must be over USB, because the flash layout changed for OTA.
+
+### New
+- **Firmware update over Wi-Fi (OTA)** from the dashboard. Settings are kept, and wrong or merged images are rejected.
+- **Alarms:** 4 alarms with weekdays or one-time. Sound is chime + voice or `alarm.wav`. 9-min snooze; ringing stops by itself after 10 min.
+  - On the clock: PWR = stop, MINUS/PLUS = snooze, plus on-screen buttons.
+- **Quick-settings page** left of the clock: brightness, volume, announcements mute, night mode, clock face.
+- **Clock faces:** Digital, Analog and Big digits.
+- **Timer / stopwatch page.**
+- **Rain warning** ("Rain in ~20 min") on the clock and weather pages.
+- **Night mode from sunset to sunrise** (optional).
+- **Face down = screen off** (motion sensor).
+- **Battery care:** low-battery warning, "Battery full" note, optional dimming to 35 % on battery.
+- **Built-in default Wi-Fi** (`main/wifi_secrets.h`), so the clock connects right after flashing.
+
+### Changed
+- The clock always starts on the clock page. Page order: Settings ← Clock → Weather → Timer → Network.
+- Default date format is day.month.year.
+- The auto-rotate direction is corrected in firmware ("Reverse direction" unticked by default).
+- The Wi-Fi status icon is now the classic fan shape instead of bars.
+
+---
+
+## v1.2.0 – 2026-11-29
+
+### New
+- **Auto-rotate** with the QMI8658 motion sensor, with calibration in the dashboard. Fixed 0/90/180/270° is also available.
+- **Network / device info page:** SSID, signal, IP, web address, time sync, battery, microSD, uptime.
+- **Wi-Fi signal strength** in the status bar.
+- **Custom chime** from microSD (`chime.wav`).
+
+---
+
+## v1.1.0 – 2026-11-29
+
+### New
+- **Weather page** (Open-Meteo, no API key): icon, temperature, condition, high/low, humidity, wind, 3-day forecast, and city search in the dashboard.
+- **Status bar** (top/bottom/hidden) with Wi-Fi, battery % and a charging icon.
+- **Spoken time announcements** (English voice and/or chime): every 5/10/15/30 min, at :45, or hourly. Volume and quiet hours are adjustable.
+- **Swipe between pages**, plus MINUS/PLUS buttons.
+
+---
+
+## v1.0.0 – 2026-11-29
+
+### New
+- NTP-synced digital clock with timezone and DST.
+- Web dashboard (Wi-Fi, timezone, NTP server, 12/24 h, seconds, date format, brightness, colour, night dimming, hostname).
+- Setup hotspot `DeskClock-XXXX` when no Wi-Fi is configured; mDNS address `deskclock.local`.
+- PWR button: screen off / power off. PLUS hold: factory reset.

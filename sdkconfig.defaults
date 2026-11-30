@@ -1,0 +1,63 @@
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash / partitions (16 MB NOR flash on this board)
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# CPU
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# 8 MB octal PSRAM (ESP32-S3R8)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Bigger main task stack (Wi-Fi + LVGL init)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# HTTP server: allow longer headers from modern browsers
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+
+# SNTP: re-sync every hour
+CONFIG_LWIP_SNTP_UPDATE_DELAY=3600000
+
+# LVGL fonts used by the clock UI
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
+
+# Weather over HTTPS: use the built-in CA certificate bundle
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+
+# Audio codec library: use the new I2C master driver (same bus as touch)
+CONFIG_CODEC_I2C_BACKWARD_COMPATIBLE=n
+
+# LVGL widgets used by the UI
+CONFIG_LV_USE_TILEVIEW=y
+CONFIG_LV_USE_IMAGE=y
+
+# RAM: internal RAM is tight (display DMA buffers, Wi-Fi, LVGL).
+# Put TLS buffers and Wi-Fi/LwIP buffers into the 8 MB PSRAM.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# big static buffers marked EXT_RAM_BSS_ATTR live in PSRAM (keeps internal RAM free)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+
+# microSD: long file names (sounds/My Alarm.mp3)
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+
+# LVGL heap in PSRAM (see main/lv_mem_psram.c) - frees 64 KB of internal RAM
+CONFIG_LV_USE_CUSTOM_MALLOC=y
+
+# OTA safety: a new firmware must confirm itself (see main/health.c),
+# otherwise the bootloader returns to the previous version.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
