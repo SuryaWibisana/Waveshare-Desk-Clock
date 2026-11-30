@@ -610,7 +610,7 @@ static void create_clock_page(lv_obj_t *t)
     c_bottom = box(t, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_size(c_bottom, 220, 70);          /* fixed: up to 4 lines, bottom-aligned */
     lv_obj_set_flex_align(c_bottom, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_align(c_bottom, LV_ALIGN_BOTTOM_MID, 0, -6);
+    lv_obj_align(c_bottom, LV_ALIGN_BOTTOM_MID, 0, -2);
 
     c_rain = label(c_bottom, &lv_font_montserrat_14, COLOR_RAIN);
     lv_obj_set_width(c_rain, 220);
@@ -645,7 +645,7 @@ static void update_bottom_lines(void)
         snprintf(buf, sizeof(buf), "Setup: join %s\npass: " SETUP_AP_PASS "\nopen 192.168.4.1", ns.ap_ssid);
         col = COLOR_WARN;
     } else if (clocksave_state() == TIME_ESTIMATE) {
-        snprintf(buf, sizeof(buf), LV_SYMBOL_REFRESH " Time not synced yet%s", ns.sta_connected ? "" : " - no Wi-Fi");
+        snprintf(buf, sizeof(buf), "%s", ns.sta_connected ? LV_SYMBOL_REFRESH " Time not synced yet" : "No Wi-Fi - time not synced");   /* one line */
         col = COLOR_WARN;
     } else if (!ns.sta_connected) {
         snprintf(buf, sizeof(buf), "No Wi-Fi");
