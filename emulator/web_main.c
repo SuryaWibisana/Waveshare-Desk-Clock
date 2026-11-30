@@ -12,6 +12,7 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #define EXPORT EMSCRIPTEN_KEEPALIVE
+EM_JS(double, js_date_now, (), { return Date.now(); });
 #else
 #define EXPORT
 #endif
@@ -77,7 +78,7 @@ static void step(void)
     uint32_t dt = target > ms ? target - ms : 0;
     if (dt > 200) dt = 200;
     ms += dt; g_us += dt * 1000;
-    g_fake_now = (time_t)(emscripten_date_now() / 1000.0);
+    g_fake_now = (time_t)(js_date_now() / 1000.0);
 #else
     ms += 10; g_us += 10000;
     if (ms % 1000 == 0) g_fake_now++;
@@ -89,7 +90,7 @@ int main(void)
 {
     setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); tzset();
 #ifdef __EMSCRIPTEN__
-    g_fake_now = (time_t)(emscripten_date_now() / 1000.0);
+    g_fake_now = (time_t)(js_date_now() / 1000.0);
 #else
     g_fake_now = 1796000000;
 #endif
