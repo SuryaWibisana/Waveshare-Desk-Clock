@@ -983,6 +983,7 @@ static void q_changed(void)
 typedef struct {
     lv_obj_t *bars[LVL_STEPS];
     lv_obj_t *val;
+    lv_obj_t *title;
     lv_obj_t *note;                  /* brightness: "battery saving" hint */
     bool      is_vol;
     bool      is_radio;              /* radio volume (10 % steps with - / +) */
@@ -999,6 +1000,8 @@ static int lvl_value(const lvl_ctl_t *c)
 
 static void lvl_refresh(lvl_ctl_t *c)
 {
+    if (c->is_vol && !c->is_radio && c->title)       /* says which volume it changes */
+        set_text_if(c->title, radio_is_on() ? "Radio volume" : "Volume");
     int v = lvl_value(c);
     int lvl = (v + 10) / 20;                       /* 0..5 */
     for (int i = 0; i < LVL_STEPS; i++)
@@ -1071,6 +1074,7 @@ static void lvl_block(lv_obj_t *parent, const char *name, lvl_ctl_t *c, bool is_
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t *l = label(head, &lv_font_montserrat_20, 0xFFFFFF);
     lv_label_set_text(l, name);
+    c->title = l;
     c->val = label(head, &lv_font_montserrat_20, COLOR_ACCENT);
 
     /* rising bars, bottom aligned (like a volume indicator) */

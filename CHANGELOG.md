@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.8.2 – 2026-11-30
+
+### Changed
+- Quick settings: the volume bars are titled **"Radio volume"** while the radio or a sleep sound plays, and **"Volume"** otherwise, so it's clear which one you're changing.
+
+---
+
 ## v1.8.1 – 2026-11-30
 
 ### Fixed
