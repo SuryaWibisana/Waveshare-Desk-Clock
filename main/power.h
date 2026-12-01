@@ -8,7 +8,8 @@ typedef struct {
     bool  on_battery;   /* best guess: not on USB power */
     bool  full;         /* charging finished recently while on USB */
     int   eta_min;      /* on battery: minutes left, -1 = not known yet */
-    int   full_min;     /* charging: minutes to full, -1 = not known yet */
+    int   full_min;     /* charging: 10 = almost full, -1 = not known (the voltage can't tell more while charging) */
+    int   eta_wait;     /* on battery: minutes until the first estimate, -1 = none / ready */
 } battery_t;
 
 /* Start battery monitoring (ADC on GPIO1, charge status on GPIO3). */

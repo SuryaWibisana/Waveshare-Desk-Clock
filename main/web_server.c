@@ -191,6 +191,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(r, "built", esp_app_get_description()->date);
     cJSON_AddBoolToObject(r, "on_battery", b.on_battery);
     cJSON_AddNumberToObject(r, "bat_eta", b.eta_min);
+    cJSON_AddNumberToObject(r, "bat_wait", b.eta_wait);
     cJSON_AddNumberToObject(r, "bat_full", b.full_min);
     {
         char eta[32];

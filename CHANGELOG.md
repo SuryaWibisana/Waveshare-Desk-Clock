@@ -5,6 +5,18 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.10.3 – 2026-12-01
+
+### Fixed
+- **Battery time left rarely appeared:**
+  - The 20 minutes of measurements started over after every restart, and every update restarts the clock. They're now kept across restarts; only a power-off starts over.
+  - The first estimate comes after 15 min instead of 20.
+  - The dashboard counts down ("time left in ~8 min") instead of a fixed "after ~20 min".
+  - If the battery hardly drains, it says so.
+- **No "full in ~1 h" while charging any more:** the charger raises the battery voltage, so the clock can't tell the real charge level from it (the board has no current measurement). It shows "charging", and "almost full" near the end.
+
+---
+
 ## v1.10.2 – 2026-12-01
 
 ### Fixed

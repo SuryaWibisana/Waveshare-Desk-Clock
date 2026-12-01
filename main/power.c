@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include "health.h"
 #include "esp_attr.h"
 #include "power.h"
@@ -9,6 +10,7 @@
 #include "freertos/idf_additions.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
@@ -57,27 +59,38 @@ static int volt_to_pct(float v) { return (int)(volt_to_pctf(v) + 0.5f); }
    "charging"; a least-squares line through them gives %/minute. At least
    20 minutes of data are needed before an estimate is shown. */
 #define SEG_MAX   240                      /* 2 h window */
-#define SEG_MIN   40                       /* 20 min */
-EXT_RAM_BSS_ATTR static float s_seg[SEG_MAX];
-static int   s_seg_n, s_seg_pos;
-static int   s_seg_mode;                   /* 0 = other, 1 = on battery, 2 = charging */
-static volatile int s_eta_min = -1, s_full_min = -1;
+#define SEG_MIN   30                       /* 15 min before the first estimate */
+#define SEG_MAGIC 0xBA77E7A1u
+/* kept in PSRAM across restarts (updates, crashes), so an estimate doesn't start over */
+typedef struct { uint32_t magic; int n, pos, mode; float v[SEG_MAX]; uint32_t check; } seg_t;
+#if CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY
+static EXT_RAM_NOINIT_ATTR seg_t s_seg;
+#else
+EXT_RAM_BSS_ATTR static seg_t s_seg;
+#endif
+#define s_seg_n    s_seg.n
+#define s_seg_pos  s_seg.pos
+#define s_seg_mode s_seg.mode
+static volatile int s_eta_min = -1, s_full_min = -1, s_eta_wait = -1;
+static uint32_t seg_check(void) { return s_seg.magic ^ (uint32_t)(s_seg.n * 7 + s_seg.pos * 131 + s_seg.mode * 3001); }
 
 static void eta_sample(int mode, float pct)
 {
     if (mode != s_seg_mode) { s_seg_mode = mode; s_seg_n = 0; s_seg_pos = 0; }
     s_eta_min = s_full_min = -1;
-    if (!mode) return;
-    s_seg[s_seg_pos] = pct;
+    s_eta_wait = -1;
+    if (!mode) { s_seg.check = seg_check(); return; }
+    s_seg.v[s_seg_pos] = pct;
     s_seg_pos = (s_seg_pos + 1) % SEG_MAX;
     if (s_seg_n < SEG_MAX) s_seg_n++;
-    if (s_seg_n < SEG_MIN) return;
+    s_seg.check = seg_check();
+    if (s_seg_n < SEG_MIN) { s_eta_wait = (SEG_MIN - s_seg_n + 1) / 2; return; }   /* minutes still needed */
 
     /* regression over the samples, x in minutes */
     int start = (s_seg_pos - s_seg_n + SEG_MAX) % SEG_MAX;
     double sx = 0, sy = 0, sxx = 0, sxy = 0;
     for (int i = 0; i < s_seg_n; i++) {
-        double x = i * 0.5, y = s_seg[(start + i) % SEG_MAX];
+        double x = i * 0.5, y = s_seg.v[(start + i) % SEG_MAX];
         sx += x; sy += y; sxx += x * x; sxy += x * y;
     }
     double n = s_seg_n, den = n * sxx - sx * sx;
@@ -89,10 +102,9 @@ static void eta_sample(int mode, float pct)
         double m = pct / -slope;
         s_eta_min = m > 99 * 60 ? 99 * 60 : (int)m;
     } else {
-        if (pct >= 99.5f) { s_full_min = 10; return; }  /* topping off (CV phase) */
-        if (slope < 0.01) return;
-        double m = (100 - pct) / slope;
-        s_full_min = m > 24 * 60 ? 24 * 60 : (int)m;
+        /* While charging, the charger lifts the voltage, so the percent from the
+           voltage runs ahead of the real charge: only "almost full" is reliable. */
+        if (pct >= 99.5f) s_full_min = 10;
     }
 }
 
@@ -151,6 +163,15 @@ void power_init(void)
     };
     gpio_config(&io);
 
+    /* continue the battery estimate after a restart, start over after power-on */
+    esp_reset_reason_t rr = esp_reset_reason();
+    if (rr == ESP_RST_POWERON || rr == ESP_RST_BROWNOUT || s_seg.magic != SEG_MAGIC || s_seg.check != seg_check() ||
+        s_seg.n < 0 || s_seg.n > SEG_MAX || s_seg.pos < 0 || s_seg.pos >= SEG_MAX) {
+        memset(&s_seg, 0, sizeof(s_seg));
+        s_seg.magic = SEG_MAGIC;
+        s_seg.check = seg_check();
+    }
+
     adc_oneshot_unit_init_cfg_t ucfg = { .unit_id = ADC_UNIT_1 };   /* GPIO1 = ADC1 ch0 */
     if (adc_oneshot_new_unit(&ucfg, &s_adc) != ESP_OK) {
         ESP_LOGE(TAG, "ADC init failed");
@@ -178,6 +199,7 @@ void power_get(battery_t *out)
     out->full = s_full;
     out->eta_min = s_on_batt ? s_eta_min : -1;
     out->full_min = s_charging ? s_full_min : -1;
+    out->eta_wait = s_on_batt ? s_eta_wait : -1;
 }
 
 int power_history(float *out, int max)
@@ -199,7 +221,7 @@ void power_eta_text(const battery_t *b, char *buf, int len)
 {
     buf[0] = 0;
     if (b->on_battery && b->eta_min >= 0) fmt_dur(b->eta_min, buf, len, "~", " left");
-    else if (b->charging && b->full_min >= 0) fmt_dur(b->full_min, buf, len, "full in ~", "");
+    else if (b->charging && b->full_min >= 0) snprintf(buf, len, "almost full");
 }
 
 /* Switch off. On battery: release the power latch, the board loses power.

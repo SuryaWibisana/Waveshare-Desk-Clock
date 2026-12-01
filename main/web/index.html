@@ -827,7 +827,7 @@ async function poll(){
        s.time_state==="estimate" ? `<span class="pill warn">estimate</span> remembered from before power-off – may be off` : `<span class="pill warn">not yet</span>`);
     $("s_up").textContent = fmtUp(s.uptime);
     $("s_bat").innerHTML = `${s.bat_pct}% (${s.bat_v.toFixed(2)} V)` + (s.charging ? ' <span class="pill ok">⚡ charging</span>' : (s.on_battery ? ' on battery' : ' USB'))
-      + (s.bat_eta_txt ? ` · ${s.bat_eta_txt}` : (s.on_battery || s.charging ? ' · estimate after ~20 min' : ''));
+      + (s.bat_eta_txt ? ` · ${s.bat_eta_txt}` : (s.on_battery ? (s.bat_wait>0 ? ` · time left in ~${s.bat_wait} min` : s.bat_wait===0 ? " · time left: soon" : " · battery barely draining") : s.charging ? " · charging" : ""));
     showUpdate(s.update, s.version);
     if(s.kt) s.kt.forEach((l,i)=>{ const b=$("kt_b"+i); if(b) b.textContent = l<0 ? "▶ Start" : l===0 ? "✓ Ready – OK" : `■ Stop (${Math.floor(l/60)}:${String(l%60).padStart(2,"0")})`; });
     $("s_warn").innerHTML = (s.warnings||[]).length ? s.warnings.map(w=>`<span class="pill warn">${esc(w)}</span>`).join(" ") : "none";
