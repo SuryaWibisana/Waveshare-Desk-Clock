@@ -57,9 +57,11 @@
     #nav a { display:flex; align-items:center; gap:10px; padding:10px 14px; margin-bottom:4px; border:none; border-radius:10px; font-size:15px; }
     #nav a:hover { background:var(--card); color:var(--fg); }
     #nav a.on { background:var(--card); color:var(--fg); font-weight:600; box-shadow:inset 3px 0 0 var(--acc); }
-    #cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:18px; align-items:start; }
-    #cards .card { margin:0; }
-    #cards.single { grid-template-columns:minmax(0, 720px); }
+    /* two newspaper-style columns: each card goes right under the one above it (no gaps) */
+    #cards { columns:2 380px; column-gap:18px; }
+    #cards .card { break-inside:avoid; margin:0 0 18px; display:inline-block; width:100%; }
+    #cards .card.hide { display:none; }
+    #cards.single { columns:1; max-width:720px; }
     .actions { grid-column:2; position:sticky; bottom:0; }
     .actions .primary { flex:0 0 260px; }
   }

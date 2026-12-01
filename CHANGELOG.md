@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.9.4 – 2026-12-01
+
+### Fixed
+- Dashboard on a computer: no more empty gaps between cards. Each card now sits directly under the one above it, in two columns.
+
+---
+
 ## v1.9.3 – 2026-12-01
 
 ### Changed
