@@ -67,7 +67,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # only when the word list changed (Piper output differs a little on every run)
-          if ! git diff --quiet -- main/voice_clips.h; then
+          if ! diff -q <(git show HEAD:main/voice_clips.h | grep -o 'CLIP_[A-Z0-9_]*,' ) <(grep -o 'CLIP_[A-Z0-9_]*,' main/voice_clips.h) > /dev/null; then
             git add main/voice_clips.h main/assets/voice.pcm
             git commit -m "Built-in voice regenerated from tools/gen_voice.py" && git push
             gh workflow run build.yml --ref main
