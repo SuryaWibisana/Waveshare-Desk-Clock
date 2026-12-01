@@ -54,6 +54,11 @@ EXPORT void emu_button(int b)
     case 4: ui_screen_off(); break;
     }
 }
+/* PWR held for ms (0 = released, -1 = "switching off"): the same hint box as on the clock */
+EXPORT void emu_pwr_hold(int held_ms) { ui_pwr_hold(held_ms); }
+extern uint8_t g_bri;
+EXPORT int emu_bri(void) { return g_bri; }      /* backlight 0..100 (0 = screen off) */
+
 EXPORT void emu_set(int what, int v)
 {
     switch (what) {

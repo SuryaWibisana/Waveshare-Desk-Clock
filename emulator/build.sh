@@ -18,7 +18,7 @@ if [ "$2" = native ]; then
 else
     emcc $FLAGS $APP $LV_SRC -lm -o out/emu.js \
         -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 \
-        -sEXPORTED_FUNCTIONS=_main,_emu_fb,_emu_touch,_emu_button,_emu_set \
+        -sEXPORTED_FUNCTIONS=_main,_emu_fb,_emu_touch,_emu_button,_emu_set,_emu_pwr_hold,_emu_bri \
         -sEXPORTED_RUNTIME_METHODS=HEAPU16
     cp index.html out/
 fi

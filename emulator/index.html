@@ -68,6 +68,7 @@ var Module = {
   onRuntimeInitialized() {
     const cv = document.getElementById("scr"), ctx = cv.getContext("2d");
     const img = ctx.createImageData(240, 240), px = img.data;
+    let off = false;                       /* "shut down": black until PWR starts it again */
     function draw() {
       const p = Module._emu_fb() >> 1, h = Module.HEAPU16;
       for (let i = 0, j = 0; i < 57600; i++, j += 4) {
@@ -75,6 +76,9 @@ var Module = {
         px[j] = (v >> 11) * 255 / 31; px[j + 1] = ((v >> 5) & 63) * 255 / 63; px[j + 2] = (v & 31) * 255 / 31; px[j + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
+      /* backlight: 0 = off (black), like the real screen */
+      const b = off ? 0 : Module._emu_bri();
+      cv.style.filter = b <= 0 ? "brightness(0)" : `brightness(${Math.min(1, 0.35 + b / 100 * 0.75)})`;
       requestAnimationFrame(draw);
     }
     draw();
@@ -89,14 +93,35 @@ var Module = {
     const $ = id => document.getElementById(id);
     $("b_minus").onclick = () => Module._emu_button(0);
     $("b_plus").onclick = () => Module._emu_button(2);
-    let t0 = 0, timer;
-    $("b_pwr").onpointerdown = () => { t0 = Date.now(); timer = setInterval(() => {
-      const s = (Date.now() - t0) / 1000;
-      $("pwrhint").textContent = s < 3 ? `holding ${s.toFixed(1)} s` : s < 6 ? "release: screen off · keep holding: shut down" : "shut down (screen off here)";
-    }, 100); };
-    $("b_pwr").onpointerup = () => { clearInterval(timer); const s = (Date.now() - t0) / 1000;
-      Module._emu_button(s < 1 ? 1 : s >= 6 ? 4 : s >= 3 ? 3 : -1);
-      $("pwrhint").textContent = "PWR: click = home · hold 3 s = screen off"; };
+    /* PWR like on the clock: short = home, hold 3 s = screen off, hold 6 s = shut down,
+       with the hint box from 1 s on */
+    let t0 = 0, timer = null, done = false;
+    const HINT = "PWR: click = home · hold 3 s = screen off · hold 6 s = shut down";
+    $("b_pwr").onpointerdown = e => {
+      $("b_pwr").setPointerCapture(e.pointerId);
+      if (off) { location.reload(); return; }             /* switched off: PWR starts it again */
+      t0 = Date.now(); done = false;
+      timer = setInterval(() => {
+        const ms = Date.now() - t0;
+        if (ms >= 1000 && !done) Module._emu_pwr_hold(ms);
+        if (ms >= 6000 && !done) {                         /* shut down */
+          done = true; clearInterval(timer);
+          Module._emu_pwr_hold(-1);
+          setTimeout(() => { Module._emu_pwr_hold(0); off = true; $("pwrhint").textContent = "Switched off – press PWR to start"; }, 600);
+        }
+      }, 50);
+    };
+    $("b_pwr").onpointerup = $("b_pwr").onpointercancel = () => {
+      if (!timer) return;
+      clearInterval(timer); timer = null;
+      if (done || off) return;
+      const ms = Date.now() - t0;
+      Module._emu_pwr_hold(0);
+      if (ms < 1000) Module._emu_button(1);
+      else if (ms >= 3000) Module._emu_button(3);         /* screen off */
+      $("pwrhint").textContent = HINT;
+    };
+    $("pwrhint").textContent = HINT;
 
     $("bat").oninput = e => { $("batv").textContent = e.target.value + "%"; Module._emu_set(0, +e.target.value); };
     $("onbat").onchange = e => Module._emu_set(2, e.target.checked ? 1 : 0);
