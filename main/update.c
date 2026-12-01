@@ -39,7 +39,8 @@ static char s_vd_want[VOICE_NAME_LEN + 1];   /* name, or "*" = all */
 static esp_http_client_handle_t open_url(const char *url, int *len)
 {
     esp_http_client_config_t hc = { .url = url, .crt_bundle_attach = esp_crt_bundle_attach,
-                                    .timeout_ms = 15000, .buffer_size = 4096, .max_redirection_count = 5 };
+                                    .timeout_ms = 15000, .buffer_size = 4096, .buffer_size_tx = 2048,
+                                    .max_redirection_count = 5 };
     esp_http_client_handle_t cl = esp_http_client_init(&hc);
     if (!cl) return NULL;
     if (esp_http_client_open(cl, 0) == ESP_OK) {
@@ -154,7 +155,8 @@ static void check(void)
     s_st.checking = true;
     char buf[24] = "";
     esp_http_client_config_t hc = { .url = BASE "version.txt", .crt_bundle_attach = esp_crt_bundle_attach,
-                                    .timeout_ms = 10000, .max_redirection_count = 5, .buffer_size = 2048 };
+                                    .timeout_ms = 10000, .max_redirection_count = 5,
+                                    .buffer_size = 4096, .buffer_size_tx = 2048 };   /* GitHub's redirect URLs are ~1 KB */
     esp_http_client_handle_t cl = esp_http_client_init(&hc);
     int n = 0;
     if (cl && esp_http_client_open(cl, 0) == ESP_OK) {
@@ -163,11 +165,12 @@ static void check(void)
         for (int hop = 0; hop < 5 && st >= 300 && st < 400; hop++) {      /* GitHub sends a redirect */
             esp_http_client_set_redirection(cl);
             esp_http_client_close(cl);
-            if (esp_http_client_open(cl, 0) != ESP_OK) break;
+            if (esp_http_client_open(cl, 0) != ESP_OK) { st = -1; break; }
             esp_http_client_fetch_headers(cl);
             st = esp_http_client_get_status_code(cl);
         }
         if (st == 200) n = esp_http_client_read(cl, buf, sizeof(buf) - 1);
+        else if (st < 0) snprintf(s_st.err, sizeof(s_st.err), "Download server not reachable");
         else snprintf(s_st.err, sizeof(s_st.err), "GitHub answered %d", st);
     } else {
         snprintf(s_st.err, sizeof(s_st.err), "Can't reach GitHub");

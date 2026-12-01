@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.9.2 – 2026-12-01
+
+### Fixed
+- **"Check now" said "GitHub answered 302"** and voice downloads failed the same way. GitHub forwards downloads to a very long address (about 1 KB), and the clock's request buffer was too small to follow it. It's bigger now.
+
+---
+
 ## v1.9.1 – 2026-12-01
 
 ### New
