@@ -273,7 +273,7 @@ static const clip_ent_t *s_vtab;
 static uint32_t          s_vcount;         /* clips in the pack */
 static char              s_vlang[4] = "en"; /* language of the voice: "en", "cs", "id" */
 static uint8_t          *s_vpack;          /* PSRAM copy of the pack */
-static char              s_vname[24];
+static char              s_vname[40];
 
 static void voice_load(const char *name)
 {
@@ -285,7 +285,7 @@ static void voice_load(const char *name)
     snprintf(s_vname, sizeof(s_vname), "%s", name);
     if (!name[0]) { ESP_LOGI(TAG, "Voice: built-in"); return; }
 
-    char path[64];
+    char path[80];
     snprintf(path, sizeof(path), SD_MOUNT "/voices/%s.pcm", name);
     FILE *f = fopen(path, "rb");
     if (!f) { ESP_LOGW(TAG, "Voice %s: no file on the card, using the built-in voice", name); return; }

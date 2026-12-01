@@ -5,6 +5,14 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.10.1 – 2026-12-01
+
+### Fixed
+- **Voice packs with long names didn't appear** after downloading, for example `en_GB-northern_english_male` (27 letters). The voice list and the voice setting only allowed about 23 letters. Now up to 39. If you had chosen a voice before, check the choice once after updating.
+- No more `favicon.ico not found` lines in the device log: the dashboard now has a small clock icon for the browser tab.
+
+---
+
 ## v1.10.0 – 2026-12-01
 
 ### New

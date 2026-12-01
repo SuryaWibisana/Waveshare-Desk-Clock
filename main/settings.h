@@ -129,7 +129,7 @@ typedef struct {
     bool     shake_stop;        /* a ringing alarm stops only when the clock is shaken */
     char     kt_name[KT_COUNT][16];   /* kitchen timers */
     uint16_t kt_secs[KT_COUNT];
-    char     voice[24];         /* voice pack on the card (voices/<name>.pcm), "" = built-in */
+    char     voice[40];         /* voice pack on the card (voices/<name>.pcm), "" = built-in */
     bool     briefing;          /* "Good morning..." after an alarm is stopped */
     uint8_t  brief_mark;        /* BRIEF_MARK once briefing has its default */
 } clock_settings_t;

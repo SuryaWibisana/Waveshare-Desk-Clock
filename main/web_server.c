@@ -807,8 +807,8 @@ static esp_err_t h_voices(httpd_req_t *req)
     struct dirent *e;
     while (d && (e = readdir(d))) {
         size_t n = strlen(e->d_name);
-        if (n > 4 && n < 28 && !strcasecmp(e->d_name + n - 4, ".pcm")) {
-            char name[28];
+        if (n > 4 && n < 44 && !strcasecmp(e->d_name + n - 4, ".pcm")) {   /* e.g. en_GB-northern_english_male.pcm */
+            char name[44];
             memcpy(name, e->d_name, n - 4);
             name[n - 4] = 0;
             cJSON_AddItemToArray(a, cJSON_CreateString(name));
@@ -901,6 +901,17 @@ static esp_err_t h_radio(httpd_req_t *req)
 /* Unknown pages go to the dashboard. A phone on the setup hotspot checking for
    a captive portal (generate_204, hotspot-detect.html, ...) asks for another
    host: send it to the clock, so it opens the setup page by itself. */
+/* browsers ask for an icon on every page: a small clock (instead of "not found" in the log) */
+static esp_err_t h_favicon(httpd_req_t *req)
+{
+    static const char svg[] = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+        "<circle cx='16' cy='16' r='14' fill='#171b22' stroke='#4da3ff' stroke-width='3'/>"
+        "<path d='M16 8v8l5 3' stroke='#e8eaee' stroke-width='3' fill='none' stroke-linecap='round'/></svg>";
+    httpd_resp_set_type(req, "image/svg+xml");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, svg, sizeof(svg) - 1);
+}
+
 static esp_err_t h_404(httpd_req_t *req, httpd_err_code_t err)
 {
     char host[64] = "";
@@ -960,6 +971,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/voices",   .method = HTTP_GET,  .handler = h_voices },
         { .uri = "/api/voices",   .method = HTTP_POST, .handler = h_voices_post },
         { .uri = "/api/update",   .method = HTTP_POST, .handler = h_update },
+        { .uri = "/favicon.ico",  .method = HTTP_GET,  .handler = h_favicon },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);
