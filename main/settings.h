@@ -132,6 +132,9 @@ typedef struct {
     char     voice[40];         /* voice pack on the card (voices/<name>.pcm), "" = built-in */
     bool     briefing;          /* "Good morning..." after an alarm is stopped */
     uint8_t  brief_mark;        /* BRIEF_MARK once briefing has its default */
+    bool     smooth_sec;        /* analog face: second hand sweeps instead of ticking */
+    bool     sec_ring;          /* digital faces: a ring around the edge that fills with the seconds */
+    uint8_t  sec_mark;          /* 0xC1 once the two above have their defaults */
 } clock_settings_t;
 
 typedef enum { FACE_DIGITAL = 0, FACE_ANALOG = 1, FACE_BIG = 2 } face_t;

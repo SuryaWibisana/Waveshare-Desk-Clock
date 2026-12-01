@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.11.0 – 2026-12-01
+
+### Added
+- Smooth sweeping second hand on the analog face. It is on by default; turn it off in the dashboard under Clock & display.
+- Optional seconds ring around the digital and big faces. It is off by default and can be turned on in the dashboard.
+- Quick settings: an always-visible "Check for updates" button. When a new release is found it turns into "Install update vX.Y.Z".
+
 ## v1.10.3 – 2026-12-01
 
 ### Fixed

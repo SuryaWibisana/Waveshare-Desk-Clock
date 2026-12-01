@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/time.h>
 #include <time.h>
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
@@ -605,8 +606,47 @@ static void create_big(lv_obj_t *t)
     b_date = label(f_big, &lv_font_montserrat_14, COLOR_DIM);
 }
 
+/* ---- smooth seconds: sweeping second hand (analog) and a seconds ring (digital faces) ---- */
+static lv_obj_t *c_ring;
+
+static void smooth_cb(lv_timer_t *tm_)
+{
+    if (current_page() != PG_CLOCK || display_get_brightness() == 0) return;
+    int face = effective_face();
+    bool hand = face == FACE_ANALOG && s_cfg.show_sec && s_cfg.smooth_sec;
+    bool ring = face != FACE_ANALOG && s_cfg.sec_ring;
+    show(c_ring, ring);
+    if (!hand && !ring) return;
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    struct tm t;
+    localtime_r(&tv.tv_sec, &t);
+    float sec = t.tm_sec + tv.tv_usec / 1e6f;
+    if (hand) set_hand(2, sec / 60.0f, DIAL / 2.0f - 14);
+    if (ring) {
+        lv_arc_set_value(c_ring, (int)(sec * 100));
+        lv_obj_set_style_arc_color(c_ring, lv_color_hex(s_night_active && s_cfg.night_face ? COLOR_RED : s_cfg.color), LV_PART_INDICATOR);
+    }
+}
+
 static void create_clock_page(lv_obj_t *t)
 {
+    c_ring = lv_arc_create(t);                      /* behind the faces: created first */
+    lv_obj_set_size(c_ring, 232, 232);
+    lv_obj_align(c_ring, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_remove_style(c_ring, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(c_ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(c_ring, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_arc_set_rotation(c_ring, 270);
+    lv_arc_set_bg_angles(c_ring, 0, 360);
+    lv_arc_set_range(c_ring, 0, 6000);
+    lv_obj_set_style_arc_width(c_ring, 3, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(c_ring, 3, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(c_ring, lv_color_hex(0x1C2027), LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(c_ring, false, LV_PART_INDICATOR);
+    lv_obj_add_flag(c_ring, LV_OBJ_FLAG_HIDDEN);
+    lv_timer_create(smooth_cb, 50, NULL);            /* 20 frames a second, only on the clock page */
+
     create_digital(t);
     create_analog(t);
     create_big(t);
@@ -744,7 +784,7 @@ static void update_clock(const struct tm *tm, bool valid)
         if (!valid) { set_text_if(a_date, "--"); break; }
         set_hand(0, ((tm->tm_hour % 12) + tm->tm_min / 60.0f) / 12.0f, DIAL / 2.0f - 42);
         set_hand(1, (tm->tm_min + tm->tm_sec / 60.0f) / 60.0f, DIAL / 2.0f - 22);
-        set_hand(2, tm->tm_sec / 60.0f, DIAL / 2.0f - 14);
+        if (!s_cfg.smooth_sec) set_hand(2, tm->tm_sec / 60.0f, DIAL / 2.0f - 14);   /* smooth: smooth_cb */
         show(a_hand[2], s_cfg.show_sec);
         strftime(buf, sizeof(buf), "%a %d", tm);
         set_text_if(a_date, buf);
@@ -1155,18 +1195,28 @@ static void q_skip_cb(lv_event_t *e) { alarm_skip_toggle(); }
 
 /* "Install update v1.9.1" (appears when GitHub has a newer version) */
 static lv_obj_t *q_upd_btn, *q_upd_lbl;
-static void q_upd_cb(lv_event_t *e) { update_install(); }
+static void q_upd_cb(lv_event_t *e)
+{
+    update_status_t u;
+    update_get(&u);
+    if (u.installing || u.checking) return;
+    if (u.available) update_install(); else update_check_now();
+    lv_label_set_text(q_upd_lbl, LV_SYMBOL_REFRESH "  Checking GitHub...");
+}
 static void q_upd_refresh(void)
 {
     update_status_t u;
     update_get(&u);
-    show(q_upd_btn, u.available || u.installing);
-    if (!u.available && !u.installing) return;
-    char b[48];
-    if (u.installing) snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Installing... %d %%", u.progress);
-    else if (u.err[0]) snprintf(b, sizeof(b), LV_SYMBOL_WARNING "  Retry update v%s", u.latest);
-    else snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Install update v%s", u.latest);
+    char b[72];
+    uint32_t col = 0x262A33;
+    if (u.installing)     { snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Installing... %d %%", u.progress); col = 0x1E6B3A; }
+    else if (u.checking)  snprintf(b, sizeof(b), LV_SYMBOL_REFRESH "  Checking GitHub...");
+    else if (u.available) { snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Install update v%s", u.latest); col = 0x1E6B3A; }
+    else if (u.err[0])    snprintf(b, sizeof(b), LV_SYMBOL_WARNING "  %s", u.err);
+    else if (u.latest[0]) snprintf(b, sizeof(b), LV_SYMBOL_OK "  Up to date - check again");
+    else                  snprintf(b, sizeof(b), LV_SYMBOL_REFRESH "  Check for updates");
     set_text_if(q_upd_lbl, b);
+    lv_obj_set_style_bg_color(q_upd_btn, lv_color_hex(col), 0);
 }
 
 /* shut down (2 taps) / factory reset (3 taps): each tap within 5 s of the last */
@@ -1542,7 +1592,9 @@ static void create_settings_page(lv_obj_t *t)
     lv_obj_set_size(q_upd_btn, LV_PCT(100), 46);
     lv_obj_set_style_bg_color(q_upd_btn, lv_color_hex(0x1E6B3A), 0);
     q_upd_lbl = lv_obj_get_child(q_upd_btn, 0);
-    lv_obj_add_flag(q_upd_btn, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_long_mode(q_upd_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(q_upd_lbl, 200);
+    lv_obj_set_style_text_align(q_upd_lbl, LV_TEXT_ALIGN_CENTER, 0);
 
     lv_obj_t *cb = button(t, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
     lv_obj_set_size(cb, LV_PCT(100), 46);

@@ -311,6 +311,8 @@ static esp_err_t h_get_settings(httpd_req_t *req)
     cJSON_AddStringToObject(r, "ntp", c->ntp);
     cJSON_AddBoolToObject(r, "h24", c->h24);
     cJSON_AddBoolToObject(r, "show_sec", c->show_sec);
+    cJSON_AddBoolToObject(r, "smooth_sec", c->smooth_sec);
+    cJSON_AddBoolToObject(r, "sec_ring", c->sec_ring);
     cJSON_AddBoolToObject(r, "show_date", c->show_date);
     cJSON_AddNumberToObject(r, "date_fmt", c->date_fmt);
     cJSON_AddNumberToObject(r, "brightness", c->brightness);
@@ -460,6 +462,8 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     copy_str(j, "ntp", c.ntp, sizeof(c.ntp));
     copy_bool(j, "h24", &c.h24);
     copy_bool(j, "show_sec", &c.show_sec);
+    copy_bool(j, "smooth_sec", &c.smooth_sec);
+    copy_bool(j, "sec_ring", &c.sec_ring);
     copy_bool(j, "show_date", &c.show_date);
     copy_u8(j, "date_fmt", &c.date_fmt, 0, 2);
     copy_u8(j, "brightness", &c.brightness, 1, 100);

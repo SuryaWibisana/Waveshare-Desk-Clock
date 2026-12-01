@@ -126,6 +126,8 @@
     <input type="text" id="ntp" placeholder="pool.ntp.org">
     <div class="chk"><input type="checkbox" id="h24"><span>24-hour format</span></div>
     <div class="chk"><input type="checkbox" id="show_sec"><span>Show seconds</span></div>
+    <div class="chk"><input type="checkbox" id="smooth_sec"><span>Smooth second hand (analog face sweeps instead of ticking)</span></div>
+    <div class="chk"><input type="checkbox" id="sec_ring"><span>Seconds ring around the digital faces</span></div>
     <div class="chk"><input type="checkbox" id="show_date"><span>Show date &amp; weekday</span></div>
     <label for="date_fmt">Date format</label>
     <select id="date_fmt">
@@ -723,6 +725,7 @@ async function loadSettings(){
   $("pass").placeholder = s.has_pass ? "leave empty to keep current" : "password";
   $("ntp").value=s.ntp; $("hostname").value=s.hostname; $("hn").textContent=s.hostname;
   ["h24","show_sec","show_date","night_en"].forEach(k=>$(k).checked=s[k]);
+  $("smooth_sec").checked = s.smooth_sec !== false; $("sec_ring").checked = !!s.sec_ring;
   $("date_fmt").value=s.date_fmt;
   $("brightness").value=s.brightness; $("bval").textContent=s.brightness+"%";
   $("night_bri").value=s.night_bri; $("nbval").textContent=s.night_bri+"%";
@@ -762,7 +765,7 @@ async function loadSettings(){
 async function save(){
   const b = {
     ssid:$("ssid").value.trim(), ntp:$("ntp").value.trim(), hostname:$("hostname").value.trim().toLowerCase(),
-    h24:$("h24").checked, show_sec:$("show_sec").checked, show_date:$("show_date").checked,
+    h24:$("h24").checked, show_sec:$("show_sec").checked, smooth_sec:$("smooth_sec").checked, sec_ring:$("sec_ring").checked, show_date:$("show_date").checked,
     date_fmt:+$("date_fmt").value, brightness:+$("brightness").value, color:$("color").value,
     night_en:$("night_en").checked, night_from:+$("night_from").value, night_to:+$("night_to").value, night_bri:+$("night_bri").value,
     status_pos:+$("status_pos").value, swap_btns:$("swap_btns").checked,
