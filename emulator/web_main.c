@@ -9,6 +9,7 @@
 #include "net.h"
 #include "power.h"
 #include "weather.h"
+#include "emu_sound.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #define EXPORT EMSCRIPTEN_KEEPALIVE
@@ -89,6 +90,7 @@ static void step(void)
     if (ms % 1000 == 0) g_fake_now++;
 #endif
     lv_timer_handler();
+    emu_sound_tick();
 }
 
 int main(void)

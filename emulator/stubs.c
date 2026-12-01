@@ -20,6 +20,7 @@
 #include "esp_app_desc.h"
 #include "radio.h"
 #include "audio.h"
+#include "emu_sound.h"
 
 time_t g_fake_now;
 int64_t g_us;
@@ -65,10 +66,10 @@ bool storage_file_exists(const char *p) { return true; }
 bool storage_find_sound(const char *b, char *o, size_t n) { snprintf(o, n, "%s.mp3", b); return true; }
 bool alarm_is_ringing(void) { return g_ringing; }
 int  alarm_ringing_index(void) { return 0; }
-void alarm_stop(void) {}
-void alarm_snooze(void) {}
+void alarm_stop(void) { g_ringing = false; }
+void alarm_snooze(void) { g_ringing = false; }
 time_t alarm_snooze_until(void) { return 0; }
-void alarm_test(void) {}
+void alarm_test(void) { g_ringing = true; }
 bool alarm_any_enabled(void) { return true; }
 time_t g_next_alarm;
 time_t alarm_next(time_t now) { return g_next_alarm; }
@@ -79,26 +80,27 @@ uint32_t health_int_min(void) { return 51 * 1024; }
 bool mic_ok(void) { return true; }
 float mic_level_dbfs(void) { return -47; }
 bool mic_take_double_knock(void) { return false; }
-void audio_announce_now(void) {}
-void audio_beep(void) {}
-void audio_abort(void) {}
-bool audio_is_playing(void) { return false; }
+void audio_announce_now(void) { emu_sound_announce(); }
+void audio_beep(void) { emu_sound_beep(); }
+void audio_abort(void) { emu_sound_abort(); }
+bool audio_is_playing(void) { return emu_sound_busy(); }
 void display_set_brightness(uint8_t p) { g_bri = p; }
 uint8_t display_get_brightness(void) { return g_bri; }
-void audio_timer_done(void) {}
+void audio_timer_done(void) { emu_sound_timer(); }
 int g_tstate = 3; time_state_t clocksave_state(void) { return g_tstate; }
 
 bool g_radio_on = false;
-void radio_play(int s) { g_radio_on = true; }
-void radio_stop(void) { g_radio_on = false; }
+int g_rstation;
+void radio_play(int s) { g_radio_on = true; g_rstation = s; emu_sound_radio(s); }
+void radio_stop(void) { g_radio_on = false; emu_sound_radio(-1); }
 bool radio_is_on(void) { return g_radio_on; }
-int  radio_station(void) { return 0; }
+int  radio_station(void) { return g_rstation; }
 const char *radio_status(void) { return g_radio_on ? "Playing" : "Stopped"; }
 void radio_set_sleep(int m) {}
 int  radio_sleep_left(void) { return g_radio_on ? 25 : 0; }
 int g_rvol = 40;
 int  radio_volume(void) { return g_rvol; }
-void radio_set_volume(int v) { g_rvol = v < 0 ? 0 : v > 100 ? 100 : v; }
+void radio_set_volume(int v) { g_rvol = v < 0 ? 0 : v > 100 ? 100 : v; emu_sound_radio_vol(g_rvol); }
 void power_eta_text(const battery_t *b, char *buf, int len) {
     if (b->on_battery) snprintf(buf, len, "~7 h 20 min left"); else if (b->charging) snprintf(buf, len, "full in ~50 min"); else buf[0] = 0; }
 int weather_warnings(const weather_t *w, char out[][WARN_LEN], int max) {
@@ -107,7 +109,7 @@ int weather_warnings(const weather_t *w, char out[][WARN_LEN], int max) {
     if (n < max) snprintf(out[n++], WARN_LEN, "Gusts 65 km/h tomorrow");
     return n;
 }
-bool audio_is_announcing(void) { return false; }
+bool audio_is_announcing(void) { return emu_sound_busy(); }
 
 void net_wifi_setup(bool open) {}
 void power_shutdown(void) {}
