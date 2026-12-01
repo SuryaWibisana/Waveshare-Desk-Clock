@@ -131,3 +131,4 @@ const char *weather_pollen_text(int l){ static const char*t[5]={"none","low","mo
 void update_get(update_status_t *o) { memset(o, 0, sizeof(*o)); }
 void update_install(void) {}
 void update_check_now(void) {}
+void voice_dl_list(void) {} void voice_dl_get(const char *n) {}

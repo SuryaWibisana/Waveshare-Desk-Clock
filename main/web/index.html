@@ -162,7 +162,9 @@
     <label for="voice">Voice</label>
     <div class="row"><select id="voice"><option value="">Built-in (US, female)</option></select>
       <button id="voice_test" style="flex:0 0 auto">🔊 Test</button></div>
-    <div class="hint" id="voice_hint">More voices: download the voice packs (Releases → "Voice packs") and copy the .pcm files into a <b>voices</b> folder on the microSD card.</div>
+    <div class="hint" id="voice_hint">More voices: let the clock download them straight to its microSD card.</div>
+    <div style="margin-top:8px"><button id="vg_btn">⬇ Get voices from GitHub</button></div>
+    <div id="vg_box" style="display:none;margin-top:8px"></div>
     <label for="speak_weather">Say the weather after the time</label>
     <select id="speak_weather">
       <option value="0">Never</option>
@@ -550,6 +552,24 @@ async function loadVoices(cur){
     if(!v.card) $("voice_hint").innerHTML="No microSD card: only the built-in voice. "+$("voice_hint").innerHTML;
   }catch(e){}
 }
+let vgTimer=null, vgUntil=0;
+const vlabel=n=>{ const m=n.match(/^en_(US|GB)-([a-z_]+)/i); return m ? `${m[2][0].toUpperCase()+m[2].slice(1).replace(/_/g," ")} (${m[1]})` : n; };
+async function vgPoll(){
+  let v; try{ v=await (await fetch("/api/voices",{cache:"no-store"})).json(); }catch(e){ return; }
+  const g=v.github||{}, box=$("vg_box"); box.style.display="";
+  if(!v.card){ box.innerHTML='<div class="hint">No microSD card in the clock.</div>'; return stopVg(); }
+  if(!g.listed){ box.innerHTML=`<div class="hint">${g.busy?"Asking GitHub…":(g.err?esc(g.err):"…")}</div>`; if(!g.busy && g.err && Date.now()>vgUntil) stopVg(); return; }
+  let html=g.names.map(n=>{ const have=v.voices.includes(n), now=g.busy&&g.current===n;
+    return `<div class="pg"><span>${esc(vlabel(n))}</span>${now?`<span class="hint">${g.progress}%</span>`:have?'<span class="hint">✓ on the card</span>':`<button class="sm" data-n="${esc(n)}">⬇ Download</button>`}</div>`; }).join("");
+  if(g.names.some(n=>!v.voices.includes(n)) && !g.busy) html+='<div style="margin-top:6px"><button class="sm" data-n="*">⬇ Download all</button></div>';
+  if(g.err) html+=`<div class="hint" style="color:var(--warn)">${esc(g.err)}</div>`;
+  box.innerHTML=html;
+  box.querySelectorAll("button[data-n]").forEach(b=>b.onclick=()=>{ api("/api/voices",{download:b.dataset.n}).catch(()=>{}); startVg(); });
+  if(!g.busy && Date.now()>vgUntil){ stopVg(); loadVoices($("voice").value); }
+}
+function startVg(){ vgUntil=Date.now()+3000; if(!vgTimer) vgTimer=setInterval(vgPoll,1500); setTimeout(vgPoll,300); }
+function stopVg(){ if(vgTimer){ clearInterval(vgTimer); vgTimer=null; } }
+$("vg_btn").onclick=()=>{ api("/api/voices",{list:true}).catch(()=>{}); startVg(); };
 $("voice_test").onclick=async()=>{ await save(); setTimeout(()=>$("testsound").click(), 800); };
 /* ---- backup / restore ---- */
 const BK_SKIP=["ssid","pass","auth_en","auth_pass","has_auth_pass","has_pass","hostname"];

@@ -815,7 +815,33 @@ static esp_err_t h_voices(httpd_req_t *req)
         }
     }
     if (d) closedir(d);
+    voice_dl_t vd;
+    voice_dl_status(&vd);
+    cJSON *g = cJSON_AddObjectToObject(r, "github");
+    cJSON_AddBoolToObject(g, "listed", vd.listed);
+    cJSON_AddBoolToObject(g, "busy", vd.busy);
+    cJSON_AddStringToObject(g, "current", vd.current);
+    cJSON_AddNumberToObject(g, "progress", vd.progress);
+    cJSON_AddStringToObject(g, "err", vd.err);
+    cJSON *gl = cJSON_AddArrayToObject(g, "names");
+    for (int i = 0; i < vd.count; i++) cJSON_AddItemToArray(gl, cJSON_CreateString(vd.names[i]));
     return send_json(req, r);
+}
+
+/* {"list":true} / {"download":"en_GB-cori"} / {"download":"*"} */
+static esp_err_t h_voices_post(httpd_req_t *req)
+{
+    AUTH_CHECK(req);
+    char body[96];
+    int n = req->content_len > 0 && req->content_len < (int)sizeof(body) ? httpd_req_recv(req, body, req->content_len) : 0;
+    body[n > 0 ? n : 0] = 0;
+    cJSON *j = cJSON_Parse(body);
+    cJSON *dl = j ? cJSON_GetObjectItem(j, "download") : NULL;
+    if (cJSON_IsString(dl) && !strchr(dl->valuestring, '/') && !strchr(dl->valuestring, '.')) voice_dl_get(dl->valuestring);
+    else voice_dl_list();
+    cJSON_Delete(j);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
 /* {"action":"check"} / {"action":"install"}: updates from GitHub */
@@ -932,6 +958,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/log",      .method = HTTP_POST, .handler = h_log },
         { .uri = "/api/ktimer",   .method = HTTP_POST, .handler = h_ktimer },
         { .uri = "/api/voices",   .method = HTTP_GET,  .handler = h_voices },
+        { .uri = "/api/voices",   .method = HTTP_POST, .handler = h_voices_post },
         { .uri = "/api/update",   .method = HTTP_POST, .handler = h_update },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);

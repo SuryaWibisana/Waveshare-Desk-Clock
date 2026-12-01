@@ -15,3 +15,18 @@ typedef struct {
     char err[48];
 } update_status_t;
 void update_get(update_status_t *out);
+
+/* Voice packs from GitHub's "Voice packs" release, saved to voices/ on the card */
+#define VOICE_MAX 8
+#define VOICE_NAME_LEN 31
+typedef struct {
+    bool listed, busy;
+    int  count;
+    char names[VOICE_MAX][VOICE_NAME_LEN + 1];   /* available on GitHub */
+    char current[VOICE_NAME_LEN + 1];            /* downloading now */
+    int  progress;
+    char err[48];
+} voice_dl_t;
+void voice_dl_list(void);
+void voice_dl_get(const char *name);             /* "*" = all */
+void voice_dl_status(voice_dl_t *out);

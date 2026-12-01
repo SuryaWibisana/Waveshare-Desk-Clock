@@ -50,6 +50,7 @@ jobs:
           en_GB-cori-medium  en/en_GB/cori/medium  British English, female
           en_GB-northern_english_male-medium  en/en_GB/northern_english_male/medium  British English, male
           LIST
+          ls packs | sed -n 's/\.pcm$//p' > packs/voices.txt   # the clock reads this list
           ls -la packs
           cat notes.md
       - name: Built-in voice (lessac) with the same word list
@@ -77,4 +78,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete voices --cleanup-tag --yes || true
-          gh release create voices packs/*.pcm --title "Voice packs" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create voices packs/*.pcm packs/voices.txt --title "Voice packs" --notes-file notes.md --target "$GITHUB_SHA"

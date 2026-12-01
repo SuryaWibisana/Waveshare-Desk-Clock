@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.9.1 – 2026-12-01
+
+### New
+- **The clock downloads voice packs itself:** dashboard → Time announcement → **Get voices from GitHub**. It lists the packs from the "Voice packs" release, and **Download** (or **Download all**) saves them straight into `voices/` on the microSD card, with progress. No PC or card reader needed. Already-downloaded voices show "✓ on the card".
+
+---
+
 ## v1.9.0 – 2026-12-01
 
 ### New
