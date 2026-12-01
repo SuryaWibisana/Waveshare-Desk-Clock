@@ -4,4 +4,3 @@ sdkconfig
 sdkconfig.old
 dependencies.lock
 main/wifi_secrets.h
-emulator/out/

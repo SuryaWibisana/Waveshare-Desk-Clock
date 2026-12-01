@@ -127,3 +127,7 @@ int alarm_next_index(time_t now, time_t *w) { if (w) *w = now + 86400; return 0;
 void alarm_skip_toggle(void) {}
 const char *weather_aqi_text(int a){ return a<20?"Good":a<40?"Fair":"Moderate"; }
 const char *weather_pollen_text(int l){ static const char*t[5]={"none","low","moderate","high","very high"}; return t[l]; }
+#include "update.h"
+void update_get(update_status_t *o) { memset(o, 0, sizeof(*o)); }
+void update_install(void) {}
+void update_check_now(void) {}

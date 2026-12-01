@@ -42,6 +42,8 @@ jobs:
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           mkdir out
           sudo cp build/desk_clock.bin "out/desk_clock_v${VER}_ota.bin"
+          sudo cp build/desk_clock.bin "out/desk_clock_ota.bin"     # fixed name: the clock's own update check
+          echo "$VER" | sudo tee out/version.txt > /dev/null
           sudo cp build/merged.bin "out/desk_clock_v${VER}_merged.bin"
           sudo cp build/desk_clock.elf "out/desk_clock_v${VER}.elf"   # for reading crash reports
           sudo chown -R "$USER" out
@@ -63,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest out/*.bin out/*.elf --prerelease --target "$GITHUB_SHA" \
+          gh release create latest out/*.bin out/*.elf out/version.txt --prerelease --target "$GITHUB_SHA" \
             --title "Latest build (v${{ steps.ver.outputs.ver }})" \
             --notes "Built automatically from the newest code. OTA: install *_ota.bin from the dashboard (Firmware update). USB: flash *_merged.bin at 0x0 (erases settings)."
 

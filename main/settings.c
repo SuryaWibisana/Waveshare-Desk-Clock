@@ -103,6 +103,8 @@ void settings_defaults(clock_settings_t *o)
     o->ticker_mask = 0x0F;
     o->event_days = 7;
     kt_defaults(o);
+    o->briefing = true;
+    o->brief_mark = 0xB1;
     static const world_clock_t wc[WORLD_COUNT] = {
         { "Jakarta", "<+07>-7" }, { "Tokyo", "JST-9" }, { "London", "GMT0BST,M3.5.0/1,M10.5.0" },
     };
@@ -181,6 +183,7 @@ void settings_init(void)
         for (int i = 0; i < KT_COUNT; i++) { s_cfg.kt_name[i][15] = 0; if (s_cfg.kt_secs[i]) kt_any = true; }
         if (!kt_any) kt_defaults(&s_cfg);
         s_cfg.voice[sizeof(s_cfg.voice) - 1] = 0;
+        if (s_cfg.brief_mark != 0xB1) { s_cfg.brief_mark = 0xB1; s_cfg.briefing = true; }   /* new setting: on */
         if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {

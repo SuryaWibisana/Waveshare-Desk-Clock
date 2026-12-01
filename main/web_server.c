@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "update.h"
 #include "eventlog.h"
 #include "settings.h"
 #include "net.h"
@@ -248,6 +249,17 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddStringToObject(aq, "pollen", w.pollen);
         cJSON_AddStringToObject(aq, "pollen_lvl", weather_pollen_text(w.pollen_lvl));
     }
+    {
+        update_status_t u;
+        update_get(&u);
+        cJSON *up = cJSON_AddObjectToObject(r, "update");
+        cJSON_AddStringToObject(up, "latest", u.latest);
+        cJSON_AddBoolToObject(up, "available", u.available);
+        cJSON_AddBoolToObject(up, "checking", u.checking);
+        cJSON_AddBoolToObject(up, "installing", u.installing);
+        cJSON_AddNumberToObject(up, "progress", u.progress);
+        cJSON_AddStringToObject(up, "err", u.err);
+    }
     cJSON *kts = cJSON_AddArrayToObject(r, "kt");
     for (int i = 0; i < KT_COUNT; i++) cJSON_AddItemToArray(kts, cJSON_CreateNumber(ui_kt_left(i)));
 
@@ -387,6 +399,7 @@ static esp_err_t h_get_settings(httpd_req_t *req)
     cJSON_AddNumberToObject(r, "touch_dx", c->touch_dx);
     cJSON_AddBoolToObject(r, "shake_stop", c->shake_stop);
     cJSON_AddStringToObject(r, "voice", c->voice);
+    cJSON_AddBoolToObject(r, "briefing", c->briefing);
     cJSON *kt = cJSON_AddArrayToObject(r, "kt");
     for (int i = 0; i < KT_COUNT; i++) {
         cJSON *o = cJSON_CreateObject();
@@ -540,6 +553,7 @@ static esp_err_t h_post_settings(httpd_req_t *req)
     copy_u8(j, "event_days", &c.event_days, 0, 60);
     copy_bool(j, "shake_stop", &c.shake_stop);
     copy_str(j, "voice", c.voice, sizeof(c.voice));
+    copy_bool(j, "briefing", &c.briefing);
     for (char *v = c.voice; *v; v++) if (*v == '/' || *v == '\\' || *v == '.') *v = '_';   /* a name, not a path */
     cJSON *kta = cJSON_GetObjectItem(j, "kt");
     for (int i = 0; cJSON_IsArray(kta) && i < KT_COUNT && i < cJSON_GetArraySize(kta); i++) {
@@ -804,6 +818,19 @@ static esp_err_t h_voices(httpd_req_t *req)
     return send_json(req, r);
 }
 
+/* {"action":"check"} / {"action":"install"}: updates from GitHub */
+static esp_err_t h_update(httpd_req_t *req)
+{
+    AUTH_CHECK(req);
+    char body[48];
+    int n = req->content_len > 0 && req->content_len < (int)sizeof(body) ? httpd_req_recv(req, body, req->content_len) : 0;
+    body[n > 0 ? n : 0] = 0;
+    if (strstr(body, "install")) update_install();
+    else update_check_now();
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
 /* {"i":0}: start / stop kitchen timer 0 */
 static esp_err_t h_ktimer(httpd_req_t *req)
 {
@@ -905,6 +932,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/log",      .method = HTTP_POST, .handler = h_log },
         { .uri = "/api/ktimer",   .method = HTTP_POST, .handler = h_ktimer },
         { .uri = "/api/voices",   .method = HTTP_GET,  .handler = h_voices },
+        { .uri = "/api/update",   .method = HTTP_POST, .handler = h_update },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(srv, &uris[i]);
     httpd_register_err_handler(srv, HTTPD_404_NOT_FOUND, h_404);

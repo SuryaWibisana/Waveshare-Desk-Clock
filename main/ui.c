@@ -10,6 +10,7 @@
  * they stay in place while pages slide.
  */
 #include "ui.h"
+#include "update.h"
 #include "esp_attr.h"
 #include "settings.h"
 #include "net.h"
@@ -1152,6 +1153,22 @@ static void q_skip_refresh(void)
 }
 static void q_skip_cb(lv_event_t *e) { alarm_skip_toggle(); }
 
+/* "Install update v1.9.1" (appears when GitHub has a newer version) */
+static lv_obj_t *q_upd_btn, *q_upd_lbl;
+static void q_upd_cb(lv_event_t *e) { update_install(); }
+static void q_upd_refresh(void)
+{
+    update_status_t u;
+    update_get(&u);
+    show(q_upd_btn, u.available || u.installing);
+    if (!u.available && !u.installing) return;
+    char b[48];
+    if (u.installing) snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Installing... %d %%", u.progress);
+    else if (u.err[0]) snprintf(b, sizeof(b), LV_SYMBOL_WARNING "  Retry update v%s", u.latest);
+    else snprintf(b, sizeof(b), LV_SYMBOL_DOWNLOAD "  Install update v%s", u.latest);
+    set_text_if(q_upd_lbl, b);
+}
+
 /* shut down (2 taps) / factory reset (3 taps): each tap within 5 s of the last */
 typedef struct {
     lv_obj_t   *lbl;
@@ -1520,6 +1537,12 @@ static void create_settings_page(lv_obj_t *t)
 
     lv_obj_t *ab = button(t, LV_SYMBOL_BELL "  Test alarm", q_alarm_cb, NULL);
     lv_obj_set_size(ab, LV_PCT(100), 46);
+
+    q_upd_btn = button(t, "", q_upd_cb, NULL);
+    lv_obj_set_size(q_upd_btn, LV_PCT(100), 46);
+    lv_obj_set_style_bg_color(q_upd_btn, lv_color_hex(0x1E6B3A), 0);
+    q_upd_lbl = lv_obj_get_child(q_upd_btn, 0);
+    lv_obj_add_flag(q_upd_btn, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *cb = button(t, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
     lv_obj_set_size(cb, LV_PCT(100), 46);
@@ -2600,7 +2623,7 @@ static void tick_cb(lv_timer_t *t)
         if (s_cfg.tap_wake) s_wake_until = s_last_tap_us + 10LL * 1000 * 1000;
     }
     static int qs_div;
-    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) { lvl_refresh(&q_bri_ctl); lvl_refresh(&q_vol_ctl); q_skip_refresh(); }   /* battery note */
+    if (current_page() == PG_SETTINGS && ++qs_div % 10 == 0) { lvl_refresh(&q_bri_ctl); lvl_refresh(&q_vol_ctl); q_skip_refresh(); q_upd_refresh(); }   /* battery note */
     static int sens_div;
     if (current_page() == PG_SENSORS && ++sens_div % 2 == 0) update_sensors_page();
 

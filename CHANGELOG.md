@@ -5,6 +5,20 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.9.0 – 2026-12-01
+
+### New
+- **Updates from GitHub with one tap:**
+  - The clock checks the "Latest build" release once a day, 2 minutes after starting, or when you press **Check now** in the dashboard.
+  - When a newer version is there, the dashboard shows **Install vX.Y.Z** and quick settings shows **Install update vX.Y.Z**. It downloads and installs by itself, with a progress %, and restarts. Settings are kept, and the update trial / rollback still protects it.
+- **Settings backup & restore** (dashboard → Backup):
+  - Download all settings as a file, and restore them later (after a USB flash, a factory reset or on a second clock).
+  - Wi-Fi and the dashboard password are left out and aren't changed by a restore.
+- **Morning briefing** after you **stop** an alarm (not snooze), on by default (dashboard → Alarms). For example: "Good morning. 3 degrees, cloudy, rain expected soon. Today's high is 6 degrees. Your next event is in 24 days. Have a nice day."
+  - The new words come with a regenerated built-in voice. Voice packs on the card get them too, so download them again from "Voice packs". Older packs still work and use the built-in voice for the new words.
+
+---
+
 ## v1.8.2 – 2026-11-30
 
 ### Changed

@@ -47,3 +47,7 @@ void audio_set_volume_now(int v);
 
 /* (Re)load the voice chosen in the settings (built-in or a pack on the card). */
 void audio_voice_reload(void);
+
+/* Morning briefing (after an alarm is stopped): greeting, weather, today's high,
+   next event, "have a nice day". Needs the briefing words in the voice. */
+void audio_briefing(void);

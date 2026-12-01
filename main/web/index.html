@@ -182,6 +182,7 @@
       <button id="al_test" style="flex:0 0 auto">⏰ Test alarm</button>
       <button id="al_stop" style="flex:0 0 auto">Stop</button>
     </div>
+    <div class="chk"><input type="checkbox" id="briefing"><span>Morning briefing after you stop an alarm: greeting, weather, today's high, next event</span></div>
     <div class="chk"><input type="checkbox" id="shake_stop"><span>Shake to stop: an alarm stops only when you pick the clock up and shake it (snooze still works)</span></div>
     <label for="sunrise_min">Sunrise light before alarms</label>
     <select id="sunrise_min">
@@ -355,6 +356,16 @@
   </section>
 
   <section class="card">
+    <h2>Backup</h2>
+    <div class="row">
+      <button id="bk_save">⬇ Download settings</button>
+      <button id="bk_load">⬆ Restore from file</button>
+    </div>
+    <input type="file" id="bk_file" accept=".json,application/json" style="display:none">
+    <div class="hint">Saves alarms, stations, events, world clocks, timers, pages, display and announcement settings to a file. Wi-Fi and the dashboard password are not included (and not changed by a restore). Useful after a USB flash or a factory reset.</div>
+  </section>
+
+  <section class="card">
     <h2>Device log</h2>
     <div class="hint" id="log_rb" style="display:none"></div>
     <pre id="log_txt" style="max-height:320px;overflow:auto;background:#0f1218;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;white-space:pre-wrap;margin:8px 0">–</pre>
@@ -368,6 +379,12 @@
 
   <section class="card">
     <h2>Firmware update</h2>
+    <div id="up_box" class="hint" style="font-size:14px">Checking GitHub for updates…</div>
+    <div class="row" style="margin:8px 0 14px">
+      <button id="up_check">↻ Check now</button>
+      <button id="up_install" class="primary" style="display:none">⬇ Install update</button>
+    </div>
+    <div class="hint">Or install a file yourself:</div>
     <input type="file" id="fw_file" accept=".bin">
     <div style="margin-top:10px"><button id="fw_btn">⬆ Upload &amp; install</button></div>
     <progress id="fw_prog" value="0" max="100" style="display:none"></progress>
@@ -534,6 +551,36 @@ async function loadVoices(cur){
   }catch(e){}
 }
 $("voice_test").onclick=async()=>{ await save(); setTimeout(()=>$("testsound").click(), 800); };
+/* ---- backup / restore ---- */
+const BK_SKIP=["ssid","pass","auth_en","auth_pass","has_auth_pass","has_pass","hostname"];
+$("bk_save").onclick=async()=>{
+  const s=await (await fetch("/api/settings",{cache:"no-store"})).json();
+  BK_SKIP.forEach(k=>delete s[k]);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,1)],{type:"application/json"}));
+  a.download="deskclock_settings_"+new Date().toISOString().slice(0,10)+".json"; a.click();
+};
+$("bk_load").onclick=()=>$("bk_file").click();
+$("bk_file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{ const s=JSON.parse(await f.text()); BK_SKIP.forEach(k=>delete s[k]);
+       if(!confirm("Replace the current settings with this backup? (Wi-Fi stays as it is)")) return;
+       await api("/api/settings", s); toast("Settings restored"); setTimeout(()=>location.reload(),1200);
+  }catch(err){ toast("Not a settings file"); }
+  e.target.value="";
+};
+/* ---- updates from GitHub ---- */
+$("up_check").onclick=()=>{ api("/api/update",{action:"check"}).catch(()=>{}); $("up_box").textContent="Checking GitHub…"; };
+$("up_install").onclick=()=>{ if(confirm("Download and install the new version now? The clock restarts when done; settings are kept.")) api("/api/update",{action:"install"}).catch(()=>toast("Failed")); };
+function showUpdate(u,cur){
+  if(!u) return;
+  const b=$("up_box"), i=$("up_install");
+  if(u.installing){ b.innerHTML=`⬇ Installing v${esc(u.latest)}… ${u.progress}% – don't unplug`; i.style.display="none"; return; }
+  if(u.checking){ b.textContent="Checking GitHub…"; return; }
+  if(u.available){ b.innerHTML=`🆕 <b>v${esc(u.latest)}</b> is available (this clock: v${esc(cur)})`+(u.err?` – ${esc(u.err)}`:""); i.style.display=""; i.textContent=`⬇ Install v${u.latest}`; }
+  else if(u.latest){ b.innerHTML=`✓ Up to date (v${esc(cur)} is the newest)`; i.style.display="none"; }
+  else b.textContent = u.err ? u.err : "Not checked yet (needs internet)";
+}
 let kts=[];
 function renderKts(){
   const box=$("kts"); box.innerHTML="";
@@ -689,7 +736,7 @@ async function loadSettings(){
   $("speak_weather").value=s.speak_weather||0; $("scr_timeout").value=s.scr_timeout||0;
   $("warn_en").checked=s.warn_en; $("warn_frost").value=s.warn_frost; $("warn_wind").value=s.warn_wind;
   $("warn_rain").value=s.warn_rain; $("warn_heat").value=s.warn_heat; $("warn_en").onchange();
-  loadVoices(s.voice||"");
+  loadVoices(s.voice||""); $("briefing").checked = s.briefing !== false;
   kts=s.kt||[]; renderKts(); $("shake_stop").checked=!!s.shake_stop;
   alarms=s.alarms; loadSounds();
   $("sunrise_min").value=s.sunrise_min; $("night_face").checked=s.night_face;
@@ -717,7 +764,7 @@ async function save(){
     clock_face:+$("clock_face").value, alarms:alarms,
     sunrise_min:+$("sunrise_min").value, night_face:$("night_face").checked, auth_en:$("auth_en").checked,
     tap_wake:$("tap_wake").checked, tap_sens:+$("tap_sens").value,
-    kt:kts, shake_stop:$("shake_stop").checked, voice:$("voice").value,
+    kt:kts, shake_stop:$("shake_stop").checked, voice:$("voice").value, briefing:$("briefing").checked,
     ticker_mask:["tk_rain","tk_warn","tk_radio","tk_event"].reduce((m,k,i)=>m|($(k).checked?1<<i:0),0),
     event_days:+$("event_days").value,
     speak_weather:+$("speak_weather").value, scr_timeout:+$("scr_timeout").value,
@@ -770,6 +817,7 @@ async function poll(){
     $("s_up").textContent = fmtUp(s.uptime);
     $("s_bat").innerHTML = `${s.bat_pct}% (${s.bat_v.toFixed(2)} V)` + (s.charging ? ' <span class="pill ok">⚡ charging</span>' : (s.on_battery ? ' on battery' : ' USB'))
       + (s.bat_eta_txt ? ` · ${s.bat_eta_txt}` : (s.on_battery || s.charging ? ' · estimate after ~20 min' : ''));
+    showUpdate(s.update, s.version);
     if(s.kt) s.kt.forEach((l,i)=>{ const b=$("kt_b"+i); if(b) b.textContent = l<0 ? "▶ Start" : l===0 ? "✓ Ready – OK" : `■ Stop (${Math.floor(l/60)}:${String(l%60).padStart(2,"0")})`; });
     $("s_warn").innerHTML = (s.warnings||[]).length ? s.warnings.map(w=>`<span class="pill warn">${esc(w)}</span>`).join(" ") : "none";
     if(s.radio){ radioOn=s.radio.on; showRadioBtn();

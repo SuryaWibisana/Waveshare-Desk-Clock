@@ -173,8 +173,10 @@ static void ring(int idx)
     }
     audio_alarm_ramp(false, 0);
     radio_stream_close();                        /* radio alarm sound */
+    bool stopped_by_user = s_stop_req && !s_snooze_until;
     s_ringing = false;
     s_stop_req = false;
+    if (stopped_by_user && idx >= 0 && settings_ro()->briefing) audio_briefing();
     ESP_LOGI(TAG, "Alarm %s", s_snooze_until ? "snoozed" : "stopped");
 }
 

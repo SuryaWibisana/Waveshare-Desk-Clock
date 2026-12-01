@@ -27,6 +27,7 @@
 #include "clocksave.h"
 #include "radio.h"
 #include "eventlog.h"
+#include "update.h"
 #include "mic.h"
 #include "esp_heap_caps.h"
 #include "net.h"
@@ -87,6 +88,7 @@ void app_main(void)
         alarm_init();
         weather_init();
         radio_init();
+        update_init();
     }
     ESP_LOGI(TAG, "Internal RAM free %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 

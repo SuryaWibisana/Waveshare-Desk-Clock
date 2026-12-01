@@ -22,6 +22,7 @@
 #include "weather.h"
 #include "clocksave.h"
 #include "radio.h"
+#include "worldtime.h"
 #include <stdlib.h>
 #include "esp_log.h"
 #include "esp_check.h"
@@ -44,7 +45,7 @@ static esp_codec_dev_handle_t s_out;
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_lock;     /* one user of the codec at a time */
 
-enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_TIMER, REQ_RADIO, REQ_VOICE };
+enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_TIMER, REQ_RADIO, REQ_VOICE, REQ_BRIEF };
 
 /* ---------------- low level ---------------- */
 
@@ -267,6 +268,7 @@ static void play_silence(int ms)
 typedef struct { uint32_t off, len; } clip_ent_t;
 static const uint8_t    *s_vbase;          /* NULL = built-in */
 static const clip_ent_t *s_vtab;
+static uint32_t          s_vcount;         /* clips in the pack */
 static uint8_t          *s_vpack;          /* PSRAM copy of the pack */
 static char              s_vname[24];
 
@@ -291,7 +293,7 @@ static void voice_load(const char *name)
     fclose(f);
     uint32_t n = ok ? *(uint32_t *)(buf + 4) : 0;
     size_t hdr = 8 + (size_t)n * 8;
-    ok = ok && !memcmp(buf, "DCV1", 4) && n == CLIP_COUNT && hdr < (size_t)size;
+    ok = ok && !memcmp(buf, "DCV1", 4) && n > 0 && n <= CLIP_COUNT && hdr < (size_t)size;   /* older packs: missing words come from the built-in voice */
     const clip_ent_t *tab = ok ? (const clip_ent_t *)(buf + 8) : NULL;
     for (uint32_t i = 0; ok && i < n; i++)
         if ((uint64_t)tab[i].off + tab[i].len > (uint64_t)(size - hdr)) ok = false;
@@ -302,6 +304,7 @@ static void voice_load(const char *name)
     }
     s_vpack = buf;
     s_vtab = tab;
+    s_vcount = n;
     s_vbase = buf + hdr;
     ESP_LOGI(TAG, "Voice: %s (%ld KB)", name, size / 1024);
 }
@@ -309,7 +312,7 @@ static void voice_load(const char *name)
 static void play_clip(voice_clip_t c)
 {
     if (s_abort) return;
-    if (s_vbase) {
+    if (s_vbase && (uint32_t)c < s_vcount) {
         play((const int16_t *)(s_vbase + s_vtab[c].off), s_vtab[c].len / 2);
     } else {
         const int16_t *pcm = (const int16_t *)(voice_pcm_start + voice_clip_tab[c].off);
@@ -649,6 +652,42 @@ static void say_weather(void)
     }
 }
 
+/* "Good morning. It's 3 degrees, cloudy. Today's high is 6 degrees.
+    Your next event is in 24 days. Have a nice day." */
+static void briefing(void)
+{
+#if VOICE_HAS_BRIEFING
+    const clock_settings_t *cfg = settings_ro();
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    if (!codec_begin(cfg->volume)) return;
+    play_silence(400);
+    play_clip(tm.tm_hour < 12 ? CLIP_GOOD_MORNING : tm.tm_hour < 18 ? CLIP_GOOD_AFTERNOON : CLIP_GOOD_EVENING);
+    play_silence(200);
+    say_weather();
+    EXT_RAM_BSS_ATTR static weather_t w;
+    weather_get(&w);
+    if (w.valid && !s_abort) {
+        play_silence(200);
+        play_clip(CLIP_HIGH_TODAY);
+        int t = (int)lroundf(w.day[0].tmax);
+        if (t < 0) { play_clip(CLIP_W_MINUS); t = -t; }
+        say_number(t > 59 ? 59 : t);
+        play_clip(CLIP_W_DEGREES);
+    }
+    int days;
+    if (!s_abort && event_next(cfg->events, EVENT_COUNT, &tm, &days) >= 0 && days <= 60) {
+        play_silence(200);
+        if (days == 0) play_clip(CLIP_EVENT_TODAY);
+        else if (days == 1) play_clip(CLIP_EVENT_TOMORROW);
+        else { play_clip(CLIP_EVENT_IN); say_number(days > 59 ? 59 : days); play_clip(CLIP_DAYS); }
+    }
+    if (!s_abort) { play_silence(200); play_clip(CLIP_NICE_DAY); }
+    codec_end();
+#endif
+}
+
 /* custom sound from the card if available, otherwise the built-in chime */
 static void sound_or_chime(const char *path, float max_s)
 {
@@ -813,6 +852,7 @@ bool audio_is_announcing(void) { return audio_is_playing() && !s_in_radio; }
 
 void audio_radio_start(void) { send_req(REQ_RADIO); }
 void audio_voice_reload(void) { send_req(REQ_VOICE); }
+void audio_briefing(void)     { send_req(REQ_BRIEF); }
 void audio_radio_stop(void)  { if (s_in_radio) s_abort = true; }
 void audio_set_volume_now(int v)
 {
@@ -829,6 +869,7 @@ static void audio_task(void *arg)
         const clock_settings_t *cfg = settings_ro();
 
         if (req == REQ_RADIO) { play_radio(); continue; }
+        if (req == REQ_BRIEF) { if (!radio_is_on()) briefing(); continue; }
         if (req == REQ_VOICE) {                       /* load the chosen voice (not while a sound plays) */
             xSemaphoreTake(s_lock, portMAX_DELAY);
             voice_load(settings_ro()->voice);

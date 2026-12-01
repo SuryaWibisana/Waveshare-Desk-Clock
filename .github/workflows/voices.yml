@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   voices:
@@ -51,6 +52,26 @@ jobs:
           LIST
           ls -la packs
           cat notes.md
+      - name: Built-in voice (lessac) with the same word list
+        run: |
+          set -e
+          HF=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          curl -sfL "$HF/en/en_US/lessac/medium/en_US-lessac-medium.onnx" -o models/lessac.onnx
+          curl -sfL "$HF/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json" -o models/lessac.onnx.json
+          python tools/gen_voice.py models/lessac.onnx main/assets/voice.pcm --header main/voice_clips.h
+      - name: Commit the built-in voice and rebuild the firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # only when the word list changed (Piper output differs a little on every run)
+          if ! git diff --quiet -- main/voice_clips.h; then
+            git add main/voice_clips.h main/assets/voice.pcm
+            git commit -m "Built-in voice regenerated from tools/gen_voice.py" && git push
+            gh workflow run build.yml --ref main
+            gh workflow run emulator.yml --ref main
+          fi
       - name: Publish the "Voice packs" release
         env:
           GH_TOKEN: ${{ github.token }}
