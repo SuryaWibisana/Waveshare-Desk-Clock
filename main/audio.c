@@ -23,6 +23,8 @@
 #include "clocksave.h"
 #include "radio.h"
 #include "worldtime.h"
+#include "speech_lang.h"
+#include "voice_langs.h"
 #include <stdlib.h>
 #include "esp_log.h"
 #include "esp_check.h"
@@ -269,6 +271,7 @@ typedef struct { uint32_t off, len; } clip_ent_t;
 static const uint8_t    *s_vbase;          /* NULL = built-in */
 static const clip_ent_t *s_vtab;
 static uint32_t          s_vcount;         /* clips in the pack */
+static char              s_vlang[4] = "en"; /* language of the voice: "en", "cs", "id" */
 static uint8_t          *s_vpack;          /* PSRAM copy of the pack */
 static char              s_vname[24];
 
@@ -277,6 +280,7 @@ static void voice_load(const char *name)
     if (!strcmp(name, s_vname) && (s_vbase || !name[0])) return;
     uint8_t *old = s_vpack;
     s_vbase = NULL; s_vtab = NULL; s_vpack = NULL;
+    strcpy(s_vlang, "en");
     free(old);
     snprintf(s_vname, sizeof(s_vname), "%s", name);
     if (!name[0]) { ESP_LOGI(TAG, "Voice: built-in"); return; }
@@ -291,10 +295,17 @@ static void voice_load(const char *name)
     uint8_t *buf = size > 8 && size < 4 * 1024 * 1024 ? heap_caps_malloc(size, MALLOC_CAP_SPIRAM) : NULL;
     bool ok = buf && fread(buf, 1, size, f) == (size_t)size;
     fclose(f);
+    /* DCV1: English. DCV2: + 4-byte language code */
+    bool v2 = ok && !memcmp(buf, "DCV2", 4);
+    ok = ok && (v2 || !memcmp(buf, "DCV1", 4));
     uint32_t n = ok ? *(uint32_t *)(buf + 4) : 0;
-    size_t hdr = 8 + (size_t)n * 8;
-    ok = ok && !memcmp(buf, "DCV1", 4) && n > 0 && n <= CLIP_COUNT && hdr < (size_t)size;   /* older packs: missing words come from the built-in voice */
-    const clip_ent_t *tab = ok ? (const clip_ent_t *)(buf + 8) : NULL;
+    char lang[4] = "en";
+    if (ok && v2) { memcpy(lang, buf + 8, 3); lang[3] = 0; }
+    size_t tab_at = v2 ? 12 : 8, hdr = tab_at + (size_t)n * 8;
+    uint32_t max = !strcmp(lang, "cs") ? CS_COUNT : !strcmp(lang, "id") ? ID_COUNT : CLIP_COUNT;
+    if (ok && strcmp(lang, "en") && !sp_supported(lang)) ok = false;
+    ok = ok && n > 0 && n <= max && hdr < (size_t)size;   /* older packs: missing words are skipped / built-in */
+    const clip_ent_t *tab = ok ? (const clip_ent_t *)(buf + tab_at) : NULL;
     for (uint32_t i = 0; ok && i < n; i++)
         if ((uint64_t)tab[i].off + tab[i].len > (uint64_t)(size - hdr)) ok = false;
     if (!ok) {
@@ -305,9 +316,23 @@ static void voice_load(const char *name)
     s_vpack = buf;
     s_vtab = tab;
     s_vcount = n;
+    memcpy(s_vlang, lang, 4);
     s_vbase = buf + hdr;
     ESP_LOGI(TAG, "Voice: %s (%ld KB)", name, size / 1024);
 }
+
+static bool foreign(void) { return strcmp(s_vlang, "en") != 0; }
+
+/* word n of a pack in another language (no built-in fallback: different word list) */
+static void play_pack_word(int n)
+{
+    if (s_abort || !s_vbase || n < 0 || (uint32_t)n >= s_vcount) return;
+    play((const int16_t *)(s_vbase + s_vtab[n].off), s_vtab[n].len / 2);
+    play_silence(GAP_MS);
+}
+static bool sp_aborted(void) { return s_abort; }
+static void sp_silence(int ms) { play_silence(ms); }
+static const sp_out_t SP_OUT = { play_pack_word, sp_silence, sp_aborted };
 
 static void play_clip(voice_clip_t c)
 {
@@ -603,6 +628,7 @@ static void codec_end(void)
 
 static void say_time(const struct tm *tm, bool h24)
 {
+    if (foreign()) { sp_time(s_vlang, &SP_OUT, tm); return; }
     play_clip(CLIP_IT_IS);
     if (h24) {
         say_number(tm->tm_hour);
@@ -621,6 +647,7 @@ static void say_weather(void)
     EXT_RAM_BSS_ATTR static weather_t w;  /* off the task stack, in PSRAM */
     weather_get(&w);
     if (!w.valid || time(NULL) - w.updated > 3 * 3600 || s_abort) return;
+    if (foreign()) { sp_weather(s_vlang, &SP_OUT, &w); return; }
 
     play_silence(250);
     int t = (int)lroundf(w.temp);
@@ -662,28 +689,34 @@ static void briefing(void)
     struct tm tm;
     localtime_r(&now, &tm);
     if (!codec_begin(cfg->volume)) return;
+    bool fl = foreign();
     play_silence(400);
-    play_clip(tm.tm_hour < 12 ? CLIP_GOOD_MORNING : tm.tm_hour < 18 ? CLIP_GOOD_AFTERNOON : CLIP_GOOD_EVENING);
+    if (fl) sp_greeting(s_vlang, &SP_OUT, tm.tm_hour);
+    else play_clip(tm.tm_hour < 12 ? CLIP_GOOD_MORNING : tm.tm_hour < 18 ? CLIP_GOOD_AFTERNOON : CLIP_GOOD_EVENING);
     play_silence(200);
     say_weather();
     EXT_RAM_BSS_ATTR static weather_t w;
     weather_get(&w);
     if (w.valid && !s_abort) {
         play_silence(200);
-        play_clip(CLIP_HIGH_TODAY);
         int t = (int)lroundf(w.day[0].tmax);
-        if (t < 0) { play_clip(CLIP_W_MINUS); t = -t; }
-        say_number(t > 59 ? 59 : t);
-        play_clip(CLIP_W_DEGREES);
+        if (fl) sp_high(s_vlang, &SP_OUT, t);
+        else {
+            play_clip(CLIP_HIGH_TODAY);
+            if (t < 0) { play_clip(CLIP_W_MINUS); t = -t; }
+            say_number(t > 59 ? 59 : t);
+            play_clip(CLIP_W_DEGREES);
+        }
     }
     int days;
     if (!s_abort && event_next(cfg->events, EVENT_COUNT, &tm, &days) >= 0 && days <= 60) {
         play_silence(200);
-        if (days == 0) play_clip(CLIP_EVENT_TODAY);
+        if (fl) sp_event(s_vlang, &SP_OUT, days);
+        else if (days == 0) play_clip(CLIP_EVENT_TODAY);
         else if (days == 1) play_clip(CLIP_EVENT_TOMORROW);
         else { play_clip(CLIP_EVENT_IN); say_number(days > 59 ? 59 : days); play_clip(CLIP_DAYS); }
     }
-    if (!s_abort) { play_silence(200); play_clip(CLIP_NICE_DAY); }
+    if (!s_abort) { play_silence(200); if (fl) sp_nice_day(s_vlang, &SP_OUT); else play_clip(CLIP_NICE_DAY); }
     codec_end();
 #endif
 }

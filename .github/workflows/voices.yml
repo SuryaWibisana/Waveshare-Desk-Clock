@@ -33,23 +33,37 @@ jobs:
           echo "# Voice packs" > notes.md
           echo "Copy the .pcm files into a **voices** folder on the clock's microSD card, then choose the voice in the dashboard (Time announcement)." >> notes.md
           echo "" >> notes.md
-          # name  path-in-repo  description
-          while read -r NAME PATHP DESC; do
+          # name  path-in-repo  language  description
+          while read -r NAME PATHP LANG DESC; do
             [ -z "$NAME" ] && continue
             echo "== $NAME"
-            curl -sfL "$HF/$PATHP/$NAME.onnx" -o "models/$NAME.onnx" || { echo "skip $NAME"; continue; }
+            curl -sfL "$HF/$PATHP/$NAME.onnx" -o "models/$NAME.onnx" || { echo "skip $NAME (not found)"; continue; }
             curl -sfL "$HF/$PATHP/$NAME.onnx.json" -o "models/$NAME.onnx.json"
-            curl -sfL "$HF/$PATHP/MODEL_CARD" -o "models/$NAME.card" || true
-            SHORT=$(echo "$NAME" | sed 's/-medium$//')
-            python tools/gen_voice.py "models/$NAME.onnx" "packs/$SHORT.pcm" --pack
+            curl -sfL "$HF/$PATHP/MODEL_CARD" -o "models/$NAME.card" || touch "models/$NAME.card"
+            # public repository: leave out voices whose training data is non-commercial only
+            if grep -qiE "non[- ]?commercial|by-nc|cc-nc" "models/$NAME.card"; then
+              echo "skip $NAME (non-commercial licence)"; echo "- ~~$NAME~~: left out, non-commercial licence" >> skipped.md; continue
+            fi
+            SHORT=$(echo "$NAME" | sed 's/-\(medium\|low\|high\)$//')
+            python tools/gen_voice.py "models/$NAME.onnx" "packs/$SHORT.pcm" --pack --lang "$LANG"
             LIC=$(grep -iE "license|dataset" "models/$NAME.card" 2>/dev/null | head -3 | tr '\n' ' ')
             echo "- **$SHORT**: $DESC. ${LIC}" >> notes.md
           done <<'LIST'
-          en_US-kristin-medium  en/en_US/kristin/medium  US English, female
-          en_US-john-medium  en/en_US/john/medium  US English, male
-          en_GB-cori-medium  en/en_GB/cori/medium  British English, female
-          en_GB-northern_english_male-medium  en/en_GB/northern_english_male/medium  British English, male
+          en_US-kristin-medium  en/en_US/kristin/medium  en  US English, female
+          en_US-john-medium  en/en_US/john/medium  en  US English, male
+          en_US-norman-medium  en/en_US/norman/medium  en  US English, male (older style)
+          en_US-amy-medium  en/en_US/amy/medium  en  US English, female
+          en_US-ryan-medium  en/en_US/ryan/medium  en  US English, male
+          en_US-joe-medium  en/en_US/joe/medium  en  US English, male
+          en_GB-cori-medium  en/en_GB/cori/medium  en  British English, female
+          en_GB-northern_english_male-medium  en/en_GB/northern_english_male/medium  en  British English, male (northern)
+          en_GB-alan-medium  en/en_GB/alan/medium  en  British English, male
+          en_GB-alba-medium  en/en_GB/alba/medium  en  Scottish English, female
+          cs_CZ-jirka-medium  cs/cs_CZ/jirka/medium  cs  Czech, male
+          cs_CZ-kasandra-medium  cs/cs_CZ/kasandra/medium  cs  Czech, female
+          id_ID-news_tts-medium  id/id_ID/news_tts/medium  id  Indonesian, female
           LIST
+          [ -f skipped.md ] && { echo ""; echo "Left out:"; cat skipped.md; } >> notes.md || true
           ls packs | sed -n 's/\.pcm$//p' > packs/voices.txt   # the clock reads this list
           ls -la packs
           cat notes.md

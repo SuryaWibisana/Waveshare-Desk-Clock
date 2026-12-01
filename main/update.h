@@ -17,7 +17,7 @@ typedef struct {
 void update_get(update_status_t *out);
 
 /* Voice packs from GitHub's "Voice packs" release, saved to voices/ on the card */
-#define VOICE_MAX 8
+#define VOICE_MAX 16
 #define VOICE_NAME_LEN 31
 typedef struct {
     bool listed, busy;

@@ -5,6 +5,23 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.10.0 – 2026-12-01
+
+### New
+- **More voices, and Czech and Indonesian:** "Get voices from GitHub" now offers up to 13 packs:
+  - **English (US):** Kristin, John, Norman, Amy, Ryan, Joe
+  - **English (UK):** Cori, Northern English male, Alan, Alba (Scottish)
+  - **Czech:** Jirka (male), Kasandra (female)
+  - **Indonesian:** News (female)
+- Voices whose training recordings are licensed for non-commercial use only are left out automatically (the repository is public). The release notes say which were left out.
+- **Czech and Indonesian voices speak in their own language**, with their own sentence rules. The screen stays in English.
+  - Time, 24-hour: "Je sedm hodin třicet minut", "Jsou tři hodiny", "Sekarang pukul tujuh lewat tiga puluh menit", "… pukul tujuh tepat".
+  - Weather: "Minus tři stupně, zataženo, brzy začne pršet", "Suhu tiga derajat, berawan".
+  - Morning briefing: "Dobré ráno … Hezký den", "Selamat pagi … Semoga hari Anda menyenangkan".
+- There's no Australian English voice in Piper yet, so no AU pack.
+
+---
+
 ## v1.9.4 – 2026-12-01
 
 ### Fixed

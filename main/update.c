@@ -69,7 +69,7 @@ static void voice_list(void)
     int len = 0;
     esp_http_client_handle_t cl = open_url(VOICES "voices.txt", &len);
     if (cl) {
-        char buf[512];
+        char buf[1024];
         int n = 0, r;
         while (n < (int)sizeof(buf) - 1 && (r = esp_http_client_read(cl, buf + n, sizeof(buf) - 1 - n)) > 0) n += r;
         buf[n] = 0;
