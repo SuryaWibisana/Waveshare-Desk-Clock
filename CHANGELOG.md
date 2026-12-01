@@ -5,6 +5,13 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.10.2 – 2026-12-01
+
+### Fixed
+- After a firmware update, the browser could keep showing the old dashboard from its cache (for example with the old gaps between cards). The dashboard page is now always checked for a newer version.
+
+---
+
 ## v1.10.1 – 2026-12-01
 
 ### Fixed

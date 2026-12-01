@@ -141,6 +141,7 @@ static esp_err_t h_index(httpd_req_t *req)
 {
     AUTH_CHECK(req);
     httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");   /* after an update the browser must load the new page */
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
 }
 
