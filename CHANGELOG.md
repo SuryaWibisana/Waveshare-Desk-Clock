@@ -5,6 +5,19 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.9.3 – 2026-12-01
+
+### Changed
+- **Tidier dashboard:** the cards are grouped into 7 sections (Overview, Clock & display, Sound & radio, Alarms & timers, Weather, World & events, Device), and only one section is shown at a time.
+  - On a computer: a menu on the left.
+  - On a phone: tabs along the top.
+  - The address remembers the section (for example `…/#/alarms`), and **Save** still saves everything.
+
+### Fixed
+- The Device card still had the old backup buttons, which shared their names with the new Backup card. The old ones won, so the backup file included the Wi-Fi password. Only the new Backup card is left, and it leaves Wi-Fi and the password out.
+
+---
+
 ## v1.9.2 – 2026-12-01
 
 ### Fixed

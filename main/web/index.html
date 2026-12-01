@@ -42,17 +42,24 @@
   .days button { flex:1; padding:6px 0; font-size:13px; }
   .days button.on { background:var(--acc); border-color:var(--acc); color:#06121f; font-weight:600; }
   progress { width:100%; height:10px; margin-top:10px; }
-  /* ---- wide screens: side menu + cards in columns (phones keep one column) ---- */
-  #nav { display:none; }
+  /* ---- sections: one group of cards at a time (tabs on phones, side menu on wide screens) ---- */
+  #nav { display:flex; gap:6px; overflow-x:auto; position:sticky; top:0; z-index:5; background:var(--bg);
+         padding:8px 0 10px; margin-bottom:6px; scrollbar-width:none; }
+  #nav::-webkit-scrollbar { display:none; }
+  #nav a { flex:0 0 auto; padding:7px 13px; border-radius:18px; border:1px solid var(--line); color:var(--dim);
+           text-decoration:none; font-size:14px; white-space:nowrap; }
+  #nav a.on { background:var(--acc); border-color:var(--acc); color:#06121f; font-weight:600; }
+  #cards .card.hide { display:none; }
   @media (min-width: 980px) {
-    main { max-width:1500px; display:grid; grid-template-columns:190px 1fr; column-gap:26px; padding:24px 28px 90px; }
+    main { max-width:1240px; display:grid; grid-template-columns:200px 1fr; column-gap:30px; padding:24px 28px 90px; }
     main > h1, main > #banner { grid-column:1 / -1; }
-    #nav { display:block; position:sticky; top:20px; align-self:start; }
-    #nav a { display:flex; align-items:center; gap:8px; padding:9px 12px; margin-bottom:4px; border-radius:8px;
-             color:var(--dim); text-decoration:none; font-size:14px; }
-    #nav a:hover, #nav a.on { background:var(--card); color:var(--fg); }
-    #cards { columns:380px; column-gap:16px; }
-    #cards .card { break-inside:avoid; margin:0 0 16px; }
+    #nav { display:block; position:sticky; top:20px; align-self:start; padding:0; background:none; }
+    #nav a { display:flex; align-items:center; gap:10px; padding:10px 14px; margin-bottom:4px; border:none; border-radius:10px; font-size:15px; }
+    #nav a:hover { background:var(--card); color:var(--fg); }
+    #nav a.on { background:var(--card); color:var(--fg); font-weight:600; box-shadow:inset 3px 0 0 var(--acc); }
+    #cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:18px; align-items:start; }
+    #cards .card { margin:0; }
+    #cards.single { grid-template-columns:minmax(0, 720px); }
     .actions { grid-column:2; position:sticky; bottom:0; }
     .actions .primary { flex:0 0 260px; }
   }
@@ -348,13 +355,6 @@
       <input type="password" id="auth_pass" placeholder="at least 4 characters">
       <div class="hint">Forgot it? Hold PLUS on the clock for 10 s (factory reset).</div>
     </div>
-    <label>Backup</label>
-    <div class="row">
-      <button id="bk_save">⬇ Download settings</button>
-      <button id="bk_load">⬆ Restore…</button>
-    </div>
-    <input type="file" id="bk_file" accept=".json" style="display:none">
-    <div class="hint">The backup file contains your Wi-Fi and dashboard passwords – keep it private.</div>
   </section>
 
   <section class="card">
@@ -695,20 +695,6 @@ $("city_btn").onclick=citySearch;
 $("city_q").onkeydown=e=>{ if(e.key==="Enter") citySearch(); };
 $("tap_wake").onchange=()=>{ $("tap_box").style.display = $("tap_wake").checked ? "" : "none"; };
 $("auth_en").onchange=()=>{ $("auth_box").style.display = $("auth_en").checked ? "" : "none"; };
-$("bk_save").onclick=async()=>{
-  try{ const s=await api("/api/settings?full=1");
-    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:"application/json"}));
-    a.download=`deskclock-settings-${new Date().toISOString().slice(0,10)}.json`; a.click(); }catch(e){ toast("Backup failed"); }
-};
-$("bk_load").onclick=()=>$("bk_file").click();
-$("bk_file").onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{ const s=JSON.parse(await f.text());
-    if(!confirm("Restore all settings from "+f.name+"? The clock may restart.")) return;
-    const r=await api("/api/settings", s); toast(r.reboot ? "Restored – restarting…" : "Restored ✓"); if(!r.reboot) loadSettings();
-  }catch(err){ toast("Not a valid backup file"); }
-  e.target.value="";
-};
 $("rot_mode").onchange=()=>{ $("rot_auto").style.display = $("rot_mode").value==="4" ? "" : "none"; };
 $("rot_cal").onclick=async()=>{ try{ const r=await api("/api/imu_cal",{}); if(r.ok){ $("rot_mode").value="4"; $("rot_mode").onchange(); toast("Calibrated ✓ auto-rotate on"); } else toast(r.error); }catch(e){ toast("Failed"); } };
 $("testsound").onclick=async()=>{ try{ await api("/api/test_sound",{}); toast("Announcing…"); }catch(e){ toast("Failed"); } };
@@ -872,22 +858,40 @@ $("save").onclick=save;
 $("scan").onclick=scan;
 $("reboot").onclick=async()=>{ if(confirm("Restart the clock?")){ try{ await api("/api/reboot",{}); toast("Restarting…"); }catch(e){} } };
 
-/* wide screens: put the cards into a column container and build the side menu */
+/* sections: the cards are grouped, and one group is shown at a time */
 (function layout(){
+  const GROUPS=[
+    ["overview","📊 Overview",["Status"]],
+    ["clock","🕒 Clock & display",["Time","Display","Pages"]],
+    ["sound","🔊 Sound & radio",["Time announcement","Radio"]],
+    ["alarms","⏰ Alarms & timers",["Alarms","Kitchen timers"]],
+    ["weather","🌤 Weather",["Weather"]],
+    ["world","🌍 World & events",["World & events"]],
+    ["device","⚙️ Device",["Wi-Fi","Firmware update","Backup","Device","Device log"]],
+  ];
   const main=document.querySelector("main"), actions=document.querySelector(".actions");
   const nav=document.createElement("nav"); nav.id="nav";
   const cards=document.createElement("div"); cards.id="cards";
   main.insertBefore(nav, actions); main.insertBefore(cards, actions);
-  document.querySelectorAll("main > section.card").forEach(sec=>{
-    const name=sec.querySelector("h2").textContent.trim();
-    sec.id="sec-"+name.toLowerCase().replace(/[^a-z]+/g,"-");
-    cards.appendChild(sec);
-    const a=document.createElement("a"); a.href="#"+sec.id; a.textContent=name; nav.appendChild(a);
+  const byName={};
+  document.querySelectorAll("main > section.card").forEach(sec=>{ byName[sec.querySelector("h2").textContent.trim()]=sec; });
+  const groupOf={};
+  GROUPS.forEach(([id,label,names])=>{
+    names.forEach(n=>{ const s=byName[n]; if(s){ s.dataset.g=id; cards.appendChild(s); delete byName[n]; } });
+    const a=document.createElement("a"); a.href="#/"+id; a.textContent=label; a.dataset.g=id; nav.appendChild(a);
   });
-  const links=[...nav.querySelectorAll("a")];
-  const obs=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){
-    links.forEach(l=>l.classList.toggle("on", l.getAttribute("href")==="#"+e.target.id)); } }), {rootMargin:"-10% 0px -70% 0px"});
-  document.querySelectorAll("#cards .card").forEach(c=>obs.observe(c));
+  Object.values(byName).forEach(s=>{ s.dataset.g="device"; cards.appendChild(s); });   /* anything new: Device */
+  function show(id){
+    if(!GROUPS.some(g=>g[0]===id)) id="overview";
+    let n=0;
+    cards.querySelectorAll(".card").forEach(c=>{ const on=c.dataset.g===id; c.classList.toggle("hide",!on); if(on) n++; });
+    cards.classList.toggle("single", n<2);
+    nav.querySelectorAll("a").forEach(a=>a.classList.toggle("on", a.dataset.g===id));
+    const cur=nav.querySelector("a.on"); if(cur && cur.scrollIntoView && window.innerWidth<980) cur.scrollIntoView({inline:"center",block:"nearest"});
+  }
+  nav.addEventListener("click",e=>{ const a=e.target.closest("a"); if(!a) return; e.preventDefault();
+    history.replaceState(null,"","#/"+a.dataset.g); show(a.dataset.g); window.scrollTo({top:0}); });
+  show(location.hash.replace(/^#\/?/,""));
 })();
 
 loadSettings().catch(e=>toast("Could not load settings"));
