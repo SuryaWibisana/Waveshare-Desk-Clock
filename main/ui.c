@@ -169,6 +169,12 @@ static void show(lv_obj_t *o, bool on)
     else    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
+static void tap_click_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_cfg.tap_click && !s_night_active && !audio_is_playing() && !radio_is_on()) audio_click();
+}
+
 static lv_obj_t *button(lv_obj_t *parent, const char *txt, lv_event_cb_t cb, void *ud)
 {
     lv_obj_t *b = lv_button_create(parent);
@@ -181,6 +187,7 @@ static lv_obj_t *button(lv_obj_t *parent, const char *txt, lv_event_cb_t cb, voi
     lv_label_set_text(l, txt);
     lv_obj_center(l);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
+    lv_obj_add_event_cb(b, tap_click_cb, LV_EVENT_PRESSED, NULL);
     return b;
 }
 
@@ -666,6 +673,8 @@ static void create_clock_page(lv_obj_t *t)
     lv_label_set_long_mode(c_info, LV_LABEL_LONG_WRAP);
 }
 
+static bool timer_summary(char *out, size_t sz);
+
 static void update_bottom_lines(void)
 {
     net_status_t ns;
@@ -754,6 +763,15 @@ static void update_bottom_lines(void)
             cols[n++] = days <= 1 ? COLOR_OK : 0xB8B8B8;
         }
     }
+    char tbuf[48];
+    if (timer_summary(tbuf, sizeof(tbuf))) {
+        lv_obj_set_style_text_font(c_rain, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_color(c_rain, lv_color_hex(s_night_active && s_cfg.night_face ? COLOR_RED : COLOR_WARN), 0);
+        set_text_if(c_rain, tbuf);
+        show(c_rain, true);
+        return;
+    }
+    lv_obj_set_style_text_font(c_rain, &lv_font_montserrat_14, 0);
     if (n) {
         int k = (int)(now / 5 % n);
         lv_obj_set_style_text_color(c_rain, lv_color_hex(cols[k]), 0);
@@ -1655,7 +1673,7 @@ static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
 static void t_refresh_buttons(void)
 {
-    set_text_if(t_start_lbl, t_running ? LV_SYMBOL_PAUSE "  Pause" : LV_SYMBOL_PLAY "  Start");
+    set_text_if(t_start_lbl, t_running ? LV_SYMBOL_PAUSE " Pause" : LV_SYMBOL_PLAY " Start");
     show(t_adj, !t_stopwatch);
 }
 
@@ -1726,6 +1744,28 @@ int ui_kt_left(int i)
     return l > 0 ? (int)l : 0;
 }
 void ui_kt_toggle(int i) { kt_req = i; }
+
+/* soonest running countdown (timer page or kitchen timers), for the clock face */
+static bool timer_summary(char *out, size_t sz)
+{
+    int best = -1, cnt = 0; const char *name = "Timer";
+    if (t_running && !t_stopwatch) {
+        int64_t l = (t_end_us - esp_timer_get_time()) / 1000000;
+        best = l > 0 ? (int)l : 0; cnt++;
+    }
+    for (int i = 0; i < KT_COUNT; i++) {
+        int l = ui_kt_left(i);
+        if (l < 0) continue;
+        cnt++;
+        if (best < 0 || l < best) { best = l; name = s_cfg.kt_name[i][0] ? s_cfg.kt_name[i] : "Timer"; }
+    }
+    if (best < 0) return false;
+    char t[16];
+    if (best >= 3600) snprintf(t, sizeof(t), "%d:%02d:%02d", best / 3600, best / 60 % 60, best % 60);
+    else              snprintf(t, sizeof(t), "%d:%02d", best / 60, best % 60);
+    snprintf(out, sz, LV_SYMBOL_BELL " %.14s %s%s", name, t, cnt > 1 ? " +" : "");
+    return true;
+}
 
 static void kt_ok_cb(lv_event_t *e);
 static void kt_toggle(int i)
@@ -1840,18 +1880,24 @@ static void create_timer_page(lv_obj_t *t)
 
     t_adj = box(col, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(t_adj, 8, 0);
-    button(t_adj, "-1m", t_adjust_cb, (void *)(intptr_t)-60);
-    button(t_adj, "+1m", t_adjust_cb, (void *)(intptr_t)60);
-    button(t_adj, "+5m", t_adjust_cb, (void *)(intptr_t)300);
+    static const int adj[] = { -60, 60, 300 };
+    static const char *adj_t[] = { "-1m", "+1m", "+5m" };
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *b = button(t_adj, adj_t[i], t_adjust_cb, (void *)(intptr_t)adj[i]);
+        lv_obj_set_size(b, 66, 48);
+        lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_20, 0);
+    }
 
     lv_obj_t *row = box(col, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, 10, 0);
     lv_obj_t *st = button(row, "", t_start_cb, NULL);
-    lv_obj_set_width(st, 110);
+    lv_obj_set_size(st, 118, 48);
+    lv_obj_set_style_text_font(lv_obj_get_child(st, 0), &lv_font_montserrat_20, 0);
     lv_obj_set_style_bg_color(st, lv_color_hex(0x1F6F43), 0);
     t_start_lbl = lv_obj_get_child(st, 0);
-    lv_obj_t *rs = button(row, LV_SYMBOL_REFRESH "  Reset", t_reset_cb, NULL);
-    lv_obj_set_width(rs, 90);
+    lv_obj_t *rs = button(row, LV_SYMBOL_REFRESH " Reset", t_reset_cb, NULL);
+    lv_obj_set_size(rs, 92, 48);
+    lv_obj_set_style_text_font(lv_obj_get_child(rs, 0), &lv_font_montserrat_20, 0);
 
     create_kitchen_timers(col);
 

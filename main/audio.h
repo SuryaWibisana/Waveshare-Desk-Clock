@@ -12,6 +12,7 @@ void audio_announce_now(void);
 
 /* Short beep at the current volume (volume slider feedback). */
 void audio_beep(void);
+void audio_click(void);     /* short, quiet tap click (skipped while anything plays) */
 
 /* Three beeps: countdown timer finished. */
 void audio_timer_done(void);

@@ -47,7 +47,7 @@ static esp_codec_dev_handle_t s_out;
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_lock;     /* one user of the codec at a time */
 
-enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_TIMER, REQ_RADIO, REQ_VOICE, REQ_BRIEF };
+enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_CLICK, REQ_TIMER, REQ_RADIO, REQ_VOICE, REQ_BRIEF };
 
 /* ---------------- low level ---------------- */
 
@@ -909,6 +909,7 @@ static void audio_task(void *arg)
             xSemaphoreGive(s_lock);
             continue;
         }
+        if (req == REQ_CLICK) { if (!radio_is_on()) beep(cfg->volume / 2 + 5, 2400.0f, 22); continue; }
         if (req == REQ_BEEP)  { if (!radio_is_on()) beep(cfg->volume, 880.0f, 150); continue; }
         if (req == REQ_TIMER) {
             if (!alarm_is_ringing()) {
@@ -942,6 +943,7 @@ static void send_req(uint8_t r)
 
 void audio_announce_now(void) { send_req(REQ_ANNOUNCE); }
 void audio_beep(void)         { send_req(REQ_BEEP); }
+void audio_click(void)        { send_req(REQ_CLICK); }
 void audio_timer_done(void)   { radio_stop(); send_req(REQ_TIMER); }
 
 esp_err_t audio_init(void)

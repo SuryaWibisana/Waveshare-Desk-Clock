@@ -5,6 +5,15 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.12.0 – 2026-12-02
+
+### Added
+- Running timers show on the clock face: the soonest countdown (timer page or kitchen timer) replaces the rotating info line, in larger text, with a "+" when more than one is running.
+- A short click sound on button taps, so you know a touch registered. It stays silent at night and while anything else plays. You can turn it off in the dashboard under Clock & display.
+
+### Changed
+- Timer page: bigger −1m / +1m / +5m, Start and Reset buttons (48 px tall, larger text).
+
 ## v1.11.0 – 2026-12-01
 
 ### Added

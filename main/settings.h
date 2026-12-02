@@ -135,6 +135,8 @@ typedef struct {
     bool     smooth_sec;        /* analog face: second hand sweeps instead of ticking */
     bool     sec_ring;          /* digital faces: a ring around the edge that fills with the seconds */
     uint8_t  sec_mark;          /* 0xC1 once the two above have their defaults */
+    bool     tap_click;         /* short click sound on button taps */
+    uint8_t  click_mark;        /* 0xC2 once tap_click has its default */
 } clock_settings_t;
 
 typedef enum { FACE_DIGITAL = 0, FACE_ANALOG = 1, FACE_BIG = 2 } face_t;

@@ -82,6 +82,7 @@ float mic_level_dbfs(void) { return -47; }
 bool mic_take_double_knock(void) { return false; }
 void audio_announce_now(void) { emu_sound_announce(); }
 void audio_beep(void) { emu_sound_beep(); }
+void audio_click(void) {}
 void audio_abort(void) { emu_sound_abort(); }
 bool audio_is_playing(void) { return emu_sound_busy(); }
 void display_set_brightness(uint8_t p) { g_bri = p; }
