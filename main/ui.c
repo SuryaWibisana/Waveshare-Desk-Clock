@@ -1088,6 +1088,7 @@ static void lvl_set(lvl_ctl_t *c, int lvl)
         if (lvl < 0) lvl = 0;
         if (lvl > LVL_STEPS) lvl = LVL_STEPS;
         radio_set_volume(lvl * 20);
+        if (lvl == LVL_STEPS) audio_beep_max();   /* mixed into the radio: "that's the maximum" */
         lvl_refresh(c);
         return;
     }
@@ -1098,7 +1099,8 @@ static void lvl_set(lvl_ctl_t *c, int lvl)
     if (c->is_vol) {
         s_cfg.volume = v;
         q_save_cb(q_save_timer);                   /* save now so the beep uses it */
-        if (v) audio_beep();
+        if (v >= 100) audio_beep_max();
+        else if (v) audio_beep();
     } else {
         s_cfg.brightness = v;                      /* applied by the next tick (~0.1 s) */
         q_changed();

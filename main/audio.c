@@ -47,7 +47,11 @@ static esp_codec_dev_handle_t s_out;
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_lock;     /* one user of the codec at a time */
 
-enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_CLICK, REQ_TIMER, REQ_RADIO, REQ_VOICE, REQ_BRIEF };
+/* The speaker distorts above ~80 % codec volume: 100 % in the UI is 80 % at the codec. */
+#define VOL_CAP 80
+#define HW_VOL(v) ((v) * VOL_CAP / 100)
+
+enum { REQ_ANNOUNCE = 1, REQ_BEEP, REQ_BEEP3, REQ_CLICK, REQ_TIMER, REQ_RADIO, REQ_VOICE, REQ_BRIEF };
 
 /* ---------------- low level ---------------- */
 
@@ -200,7 +204,7 @@ static void ramp_update(void)
     if (v < RAMP_MIN) v = RAMP_MIN;
     if (v != s_vol_now) {
         s_vol_now = v;
-        esp_codec_dev_set_out_vol(s_out, v);
+        esp_codec_dev_set_out_vol(s_out, HW_VOL(v));
     }
 }
 
@@ -227,8 +231,30 @@ bool audio_is_playing(void)
 #define QUICK_FADE (SAMPLE_RATE / 10)          /* 0.1 s fade when interrupted */
 
 /* write a buffer; if a stop arrives, fade it out quickly and report false */
+static volatile bool s_in_radio;       /* the radio is playing (not as an alarm) */
+#define MIX_ON   (SAMPLE_RATE * 70 / 1000)    /* radio "max volume" beeps: 70 ms on */
+#define MIX_OFF  (SAMPLE_RATE * 60 / 1000)    /*                              60 ms off */
+#define MIX_LEN  (3 * MIX_ON + 2 * MIX_OFF)
+static volatile int s_mix_pos = -1;           /* >= 0: three beeps being mixed into the radio */
+
+static void mix_beeps(int16_t *buf, size_t n)
+{
+    int p = s_mix_pos;
+    if (p < 0) return;
+    for (size_t i = 0; i < n && p < MIX_LEN; i++, p++) {
+        int k = p % (MIX_ON + MIX_OFF);
+        if (k >= MIX_ON) continue;
+        float env = k < 80 ? k / 80.0f : (k > MIX_ON - 160 ? (MIX_ON - k) / 160.0f : 1.0f);
+        float t = sinf(2.0f * (float)M_PI * 880.0f * k / SAMPLE_RATE) * env * 9000.0f;
+        int v = (int)buf[i] / 3 + (int)t;
+        buf[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    s_mix_pos = p >= MIX_LEN ? -1 : p;
+}
+
 static bool write_pcm(int16_t *buf, size_t n, int *fade)
 {
+    if (s_in_radio) mix_beeps(buf, n);
     if (s_abort && *fade < 0) *fade = QUICK_FADE;
     if (*fade >= 0) {
         size_t i;
@@ -374,7 +400,6 @@ static void play_chime(void)
 /* ---------------- sound files from the microSD ---------------- */
 
 
-static volatile bool s_in_radio;       /* the radio is playing (not as an alarm) */
 
 /* buttons / taps stop announcements; the radio has its own Stop */
 void audio_abort(void) { if (!s_in_radio) s_abort = true; }
@@ -609,7 +634,7 @@ static bool codec_begin(int volume)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_playing = true;
     s_abort = false;                       /* a stop only applies to the sound playing then */
-    if (!s_ramp_on) esp_codec_dev_set_out_vol(s_out, volume);
+    if (!s_ramp_on) esp_codec_dev_set_out_vol(s_out, HW_VOL(volume));
     s_vol_now = -1;
     gpio_set_level(PIN_PA_CTRL, 1);        /* amplifier on */
     play_silence(120);                     /* let it settle */
@@ -741,11 +766,16 @@ static void announce(const struct tm *tm, const clock_settings_t *cfg)
     codec_end();
 }
 
-static void beep(int volume, float freq, int ms)
+static void beeps(int volume, float freq, int ms, int count, int gap_ms);
+static void beep(int volume, float freq, int ms) { beeps(volume, freq, ms, 1, 0); }
+
+static void beeps(int volume, float freq, int ms, int count, int gap_ms)
 {
     static int16_t buf[256];
     if (!codec_begin(volume)) return;
     int bfade = -1;
+    for (int k = 0; k < count; k++) {
+    if (k) play_silence(gap_ms);
     int len = SAMPLE_RATE * ms / 1000;
     float ph = 0, dph = 2.0f * (float)M_PI * freq / SAMPLE_RATE;
     for (int i = 0; i < len;) {
@@ -757,6 +787,7 @@ static void beep(int volume, float freq, int ms)
             if (ph > 2 * (float)M_PI) ph -= 2 * (float)M_PI;
         }
         if (!write_pcm(buf, n, &bfade) && bfade <= 0) break;
+    }
     }
     codec_end();
 }
@@ -889,7 +920,7 @@ void audio_briefing(void)     { send_req(REQ_BRIEF); }
 void audio_radio_stop(void)  { if (s_in_radio) s_abort = true; }
 void audio_set_volume_now(int v)
 {
-    if (s_out && s_in_radio && !s_ramp_on) esp_codec_dev_set_out_vol(s_out, v);
+    if (s_out && s_in_radio && !s_ramp_on) esp_codec_dev_set_out_vol(s_out, HW_VOL(v));
 }
 
 static void audio_task(void *arg)
@@ -910,6 +941,7 @@ static void audio_task(void *arg)
             continue;
         }
         if (req == REQ_CLICK) { if (!radio_is_on()) beep(cfg->volume / 2 + 5, 2400.0f, 22); continue; }
+        if (req == REQ_BEEP3) { if (!radio_is_on()) beeps(cfg->volume, 880.0f, 70, 3, 60); continue; }
         if (req == REQ_BEEP)  { if (!radio_is_on()) beep(cfg->volume, 880.0f, 150); continue; }
         if (req == REQ_TIMER) {
             if (!alarm_is_ringing()) {
@@ -943,6 +975,7 @@ static void send_req(uint8_t r)
 
 void audio_announce_now(void) { send_req(REQ_ANNOUNCE); }
 void audio_beep(void)         { send_req(REQ_BEEP); }
+void audio_beep_max(void)     { if (s_in_radio) s_mix_pos = 0; else send_req(REQ_BEEP3); }
 void audio_click(void)        { send_req(REQ_CLICK); }
 void audio_timer_done(void)   { radio_stop(); send_req(REQ_TIMER); }
 

@@ -5,6 +5,12 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.12.1 – 2026-12-03
+
+### Changed
+- Speaker output is capped at 80 %: 100 % on the clock now means 80 % at the speaker, so it no longer crackles at maximum. All levels scale with it, so everything is about 20 % quieter.
+- Raising the volume or the radio volume to the top step gives three quick beeps. On the radio they play over the music.
+
 ## v1.12.0 – 2026-12-02
 
 ### Added
