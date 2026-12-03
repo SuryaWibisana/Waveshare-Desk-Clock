@@ -21,7 +21,9 @@ static const char *TAG = "buttons";
 #define PWR_SHORT_MS       1000     /* released before this: short press */
 #define PWR_SCREEN_MS      3000     /* released after this: screen off */
 #define PWR_OFF_MS         6000     /* held this long: shut down */
-#define RESET_HOLD_MS      10000
+#define RESET_HOLD_MS      10000    /* MINUS + PLUS together */
+#define VOL_HOLD_MS        600      /* MINUS/PLUS held this long: volume */
+#define VOL_REPEAT_MS      400      /* then one more step every 0.4 s */
 
 typedef struct {
     gpio_num_t pin;
@@ -53,6 +55,7 @@ static void btn_task(void *arg)
     btn_t pwr   = { .pin = PIN_BTN_PWR };
     btn_t minus = { .pin = PIN_BTN_MINUS };
     btn_t plus  = { .pin = PIN_BTN_PLUS };
+    int both_ms = 0;
 
     while (1) {
         const clock_settings_t *cfg = settings_ro();
@@ -97,24 +100,31 @@ static void btn_task(void *arg)
             }
         }
 
-        if (poll_btn(&minus, 100000) == 1) {
-            if (ringing) alarm_snooze();
-            else if (talking) audio_abort();
-            else ui_page_step(-dir);
-        }
-
-        switch (poll_btn(&plus, RESET_HOLD_MS)) {
-        case 1:
-            if (ringing) alarm_snooze();       /* MINUS/PLUS snooze */
-            else if (talking) audio_abort();
-            else ui_page_step(dir);
-            break;
-        case 2:
+        /* MINUS + PLUS held together 10 s: factory reset */
+        bool both = gpio_get_level(PIN_BTN_MINUS) == 0 && gpio_get_level(PIN_BTN_PLUS) == 0;
+        both_ms = both ? both_ms + POLL_MS : 0;
+        if (both_ms == RESET_HOLD_MS) {
             ESP_LOGW(TAG, "Factory reset");
-            health_user_restart("Factory reset (PLUS held 10 s)");
+            health_user_restart("Factory reset (MINUS + PLUS held 10 s)");
             settings_reset();
             esp_restart();
-            break;
+        }
+
+        /* MINUS (left) / PLUS (right): short = page, hold = volume down / up (repeats) */
+        btn_t *side[2] = { &minus, &plus };
+        for (int k = 0; k < 2; k++) {
+            int sgn = k ? 1 : -1;
+            int r = poll_btn(side[k], VOL_HOLD_MS);
+            if (both_ms) { side[k]->held_ms = both ? side[k]->held_ms : 0; continue; }
+            if (r == 1) {
+                if (ringing) alarm_snooze();          /* MINUS/PLUS snooze */
+                else if (talking) audio_abort();
+                else ui_page_step(sgn * dir);
+            } else if (!ringing && side[k]->held_ms >= VOL_HOLD_MS &&
+                       (side[k]->held_ms - VOL_HOLD_MS) % VOL_REPEAT_MS == 0) {
+                if (talking) audio_abort();
+                ui_volume_step(sgn);
+            }
         }
 
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));

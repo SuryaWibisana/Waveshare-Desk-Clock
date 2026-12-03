@@ -1114,10 +1114,61 @@ static void lvl_step_cb(lv_event_t *e)
     int dir = lv_obj_get_index(lv_event_get_current_target(e)) == 0 ? -1 : 1;
     if (lvl_radio(c)) {                            /* finer steps for listening */
         radio_set_volume(radio_volume() / 10 * 10 + dir * 10);
+        if (dir > 0 && radio_volume() >= 100) audio_beep_max();   /* mixed into the radio */
         lvl_refresh(c);
         return;
     }
     lvl_set(c, (lvl_value(c) + 10) / 20 + dir);
+}
+
+/* ---- volume from the side buttons (held), with a short on-screen level ---- */
+static volatile int s_vol_req;
+static lv_obj_t *s_vol_toast;
+static int64_t s_vol_toast_until;
+void ui_volume_step(int dir) { s_vol_req += dir; }
+
+static void vol_buttons_poll(void)
+{
+    int r = s_vol_req;
+    if (r) {
+        s_vol_req -= r;
+        int dir = r > 0 ? 1 : -1;
+        bool radio = radio_is_on();
+        if (radio) {
+            radio_set_volume(radio_volume() / 10 * 10 + dir * 10);
+            if (dir > 0 && radio_volume() >= 100) audio_beep_max();
+        } else {
+            int lvl = (s_cfg.volume + 10) / 20 + dir;
+            if (lvl < 0) lvl = 0;
+            if (lvl > LVL_STEPS) lvl = LVL_STEPS;
+            uint8_t v = (uint8_t)(lvl * 20);
+            s_cfg.volume = v;
+            q_save_cb(q_save_timer);
+            if (v >= 100) audio_beep_max();
+            else if (v) audio_beep();
+        }
+        if (!s_vol_toast) {
+            s_vol_toast = lv_label_create(lv_layer_top());
+            lv_obj_set_style_bg_color(s_vol_toast, lv_color_hex(0x262A33), 0);
+            lv_obj_set_style_bg_opa(s_vol_toast, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(s_vol_toast, 12, 0);
+            lv_obj_set_style_pad_hor(s_vol_toast, 16, 0);
+            lv_obj_set_style_pad_ver(s_vol_toast, 10, 0);
+            lv_obj_set_style_text_color(s_vol_toast, lv_color_white(), 0);
+            lv_obj_set_style_text_font(s_vol_toast, &lv_font_montserrat_28, 0);
+            lv_obj_align(s_vol_toast, LV_ALIGN_CENTER, 0, 0);
+        }
+        int v = radio ? radio_volume() : s_cfg.volume;
+        lv_label_set_text_fmt(s_vol_toast, "%s %s%d%%", v ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_MUTE, radio ? LV_SYMBOL_AUDIO " " : "", v);
+        lv_obj_remove_flag(s_vol_toast, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_vol_toast);
+        s_vol_toast_until = esp_timer_get_time() + 1500000;
+        if (q_vol_ctl.bars[0]) lvl_refresh(&q_vol_ctl);
+        if (r_vol_ctl.bars[0]) lvl_refresh(&r_vol_ctl);
+    } else if (s_vol_toast && s_vol_toast_until && esp_timer_get_time() > s_vol_toast_until) {
+        s_vol_toast_until = 0;
+        lv_obj_add_flag(s_vol_toast, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void lvl_bar_cb(lv_event_t *e)
@@ -2693,6 +2744,7 @@ static void any_press(lv_event_t *e)
 
 static void tick_cb(lv_timer_t *t)
 {
+    vol_buttons_poll();
     if (s_dirty) {
         s_dirty = false;
         apply_settings();

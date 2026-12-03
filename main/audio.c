@@ -208,12 +208,6 @@ static void ramp_update(void)
     }
 }
 
-static int out_write(void *buf, int len)
-{
-    ramp_update();
-    return esp_codec_dev_write(s_out, buf, len);
-}
-
 void audio_alarm_ramp(bool on, int target)
 {
     s_ramp_target = target;
@@ -252,9 +246,15 @@ static void mix_beeps(int16_t *buf, size_t n)
     s_mix_pos = p >= MIX_LEN ? -1 : p;
 }
 
+static int out_write(void *buf, int len)
+{
+    ramp_update();
+    if (s_in_radio) mix_beeps((int16_t *)buf, (size_t)len / sizeof(int16_t));
+    return esp_codec_dev_write(s_out, buf, len);
+}
+
 static bool write_pcm(int16_t *buf, size_t n, int *fade)
 {
-    if (s_in_radio) mix_beeps(buf, n);
     if (s_abort && *fade < 0) *fade = QUICK_FADE;
     if (*fade >= 0) {
         size_t i;

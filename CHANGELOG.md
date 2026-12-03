@@ -5,6 +5,17 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.13.0 – 2026-12-03
+
+### Added
+- **Volume from the side buttons:** hold LEFT (MINUS) for quieter and RIGHT (PLUS) for louder, one step every 0.4 s. While the radio or a sleep sound plays it changes the radio volume. The level shows big in the middle of the screen. Short presses still change pages.
+
+### Changed
+- **Factory reset is now MINUS + PLUS held together for 10 s.** Holding PLUS alone now raises the volume.
+
+### Fixed
+- The three "maximum" beeps didn't play while the radio was on. They now play over the music, also when you raise the radio volume in small steps.
+
 ## v1.12.1 – 2026-12-03
 
 ### Changed

@@ -7,11 +7,22 @@ Built for ESP-IDF 5.5.x with LVGL 9.
 Default order: **Quick settings ← Clock → Weather → World & events → Radio → Timer → Network → Sensors.**
 The order, which pages are shown and the start page can be changed in the dashboard (**Pages**). The clock page is always shown.
 
+## What's new (v1.9 – v1.13)
+- **Volume from the side buttons (v1.13):** hold LEFT for quieter, RIGHT for louder (the radio volume while the radio plays). The level shows big on screen. Three quick beeps mean you're at the maximum. The speaker is capped at 80 % so it doesn't crackle (v1.12.1).
+- **Smooth seconds (v1.11):** a sweeping second hand on the analog face, and an optional seconds ring around the digital faces.
+- **Updates from quick settings (v1.11):** **Check for updates** → **Install update vX.Y.Z**. The dashboard can also check GitHub and install with one tap (v1.9).
+- **Timers on the clock face (v1.12):** a running timer or kitchen timer shows its countdown on the clock page. The timer buttons are bigger, and taps give a short click (silent at night, can be turned off).
+- **Voice packs straight to the microSD (v1.9.1):** dashboard → Time announcement → **Get voices from GitHub**. Up to 13 packs: US/UK English, Czech and Indonesian (v1.10).
+- **Morning briefing** after you stop an alarm: weather, rain and your next event (v1.9).
+- **Settings backup & restore** without Wi-Fi or dashboard passwords, and a tidier dashboard in 7 sections (v1.9.3).
+- **Battery time left** on battery, with a countdown in the dashboard (v1.10.3).
+- **Browser emulator:** try the screens without the hardware, on the project's GitHub Pages.
+
 ## Features
 - **Clock page** with three faces: **Digital**, **Analog** and **Big digits**. Time comes from the internet (NTP) and handles timezones and DST. The date defaults to day.month.year.
 - **Quick settings page** (left of the clock): brightness, volume (beeps when you let go), mute announcements, night mode on/off, and clock face.
 - **Alarms:** 4 alarms, each with its own weekdays (or once only). Sound is chime + voice, or `alarm.wav` from microSD. Snooze is 9 min (MINUS/PLUS or the on-screen button). Stop with PWR or the on-screen button. Alarms stop by themselves after 10 min.
-- **Timer / stopwatch page** with ±1 min / +5 min buttons. The clock beeps and jumps to the timer when time's up.
+- **Timer / stopwatch page** with big ±1 min / +5 min buttons. The clock beeps and jumps to the timer when time's up.
 - **Rain warning** on the clock page, e.g. "Rain in ~20 min" (Open-Meteo 15-minute forecast).
 - **Night mode** works from fixed hours, or from **sunset to sunrise** at your weather location.
 - **Battery care:** a low-battery warning, a "Battery full" note, and half brightness on battery (optional).
@@ -120,12 +131,14 @@ The **first** install of this version must be over USB, because the flash layout
 | Tap screen | Show IP / dashboard address (wakes the screen if off) |
 | MINUS (left) | Previous page, **snooze** while ringing |
 | PLUS (right) | Next page, **snooze** while ringing |
-| PLUS hold 10 s | Factory reset |
+| MINUS hold | Volume down (radio volume while the radio plays), one step every 0.4 s |
+| PLUS hold | Volume up; three quick beeps at the maximum |
+| MINUS + PLUS hold 10 s | Factory reset |
 | PWR (middle) short | Home page (your start page); on a dark screen it only wakes it. **Stops a ringing alarm** |
 | PWR hold 3 s | Screen off (a hint on screen shows what releasing will do) |
 | PWR hold 6 s | Shut down (battery: power off; USB: deep sleep until PWR is pressed) |
 
-The MINUS/PLUS directions can be swapped in the dashboard.
+The MINUS/PLUS page directions can be swapped in the dashboard (volume stays LEFT = down, RIGHT = up).
 
 ## Project layout
 ```
@@ -158,7 +171,7 @@ main/
 ## Notes
 - **Battery %:** estimated from the battery voltage, so treat it as a rough guide.
 - **Weather and HTTPS:** HTTPS needs the correct time, so weather loads only after the first NTP sync (or with a time kept over a restart).
-- **Password:** an optional dashboard password can be turned on under Device (user `admin`). If you forget it, hold PLUS for 10 s to factory reset.
+- **Password:** an optional dashboard password can be turned on under Device (user `admin`). If you forget it, hold MINUS and PLUS together for 10 s to factory reset.
 - **Merged firmware file:** flashing the `_merged.bin` at 0x0 also erases saved settings (Wi-Fi etc.). `idf.py flash` from VS Code keeps them.
 - **Changes per version:** see `CHANGELOG.md`.
 
