@@ -5,6 +5,15 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.14.2 – 2026-12-04
+
+### Added
+- **Screen rotation on the clock:** Advanced settings → Rotation (0° / 90° / 180° / 270° / Auto), **Calibrate upright**, Reverse auto-rotate and Reverse face-down. They're the same settings as in the dashboard.
+- **Click sound: On / Off** button in Advanced settings.
+
+### Fixed
+- Tap clicks lagged when you tapped quickly: each one started and stopped the amplifier, and they queued up. The amplifier now stays on for 1.5 s after a click, only one click can wait at a time, and a click no longer blocks the next one.
+
 ## v1.14.1 – 2026-12-04
 
 ### Changed

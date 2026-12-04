@@ -1754,6 +1754,67 @@ static lv_obj_t *q_switch_row(lv_obj_t *parent, const char *name)
 }
 
 static lv_obj_t *s_adv;                     /* Advanced settings sub-page */
+static lv_obj_t *q_click_btn;
+static void q_click_refresh(void)
+{
+    lv_label_set_text(lv_obj_get_child(q_click_btn, 0), s_cfg.tap_click ? LV_SYMBOL_AUDIO "  Click sound: On" : LV_SYMBOL_MUTE "  Click sound: Off");
+    lv_obj_set_style_bg_color(q_click_btn, lv_color_hex(s_cfg.tap_click ? COLOR_ACCENT : 0x262A33), 0);
+}
+/* ---- rotation in Advanced settings ---- */
+static lv_obj_t *q_rot_btn, *q_rrev_btn, *q_fdinv_btn, *q_rcal_btn;
+static int64_t q_rcal_msg_until;
+static void q_rot_refresh(void)
+{
+    static const char *names[] = { "0\xC2\xB0", "90\xC2\xB0", "180\xC2\xB0", "270\xC2\xB0", "Auto" };
+    int m = s_cfg.rot_mode <= ROT_AUTO ? s_cfg.rot_mode : 0;
+    lv_label_set_text_fmt(lv_obj_get_child(q_rot_btn, 0), LV_SYMBOL_LOOP "  Rotation: %s", names[m]);
+    lv_label_set_text(lv_obj_get_child(q_rrev_btn, 0), s_cfg.rot_reverse ? "Reverse auto-rotate: On" : "Reverse auto-rotate: Off");
+    lv_obj_set_style_bg_color(q_rrev_btn, lv_color_hex(s_cfg.rot_reverse ? COLOR_ACCENT : 0x262A33), 0);
+    lv_label_set_text(lv_obj_get_child(q_fdinv_btn, 0), s_cfg.facedown_inv ? "Reverse face-down: On" : "Reverse face-down: Off");
+    lv_obj_set_style_bg_color(q_fdinv_btn, lv_color_hex(s_cfg.facedown_inv ? COLOR_ACCENT : 0x262A33), 0);
+    if (!q_rcal_msg_until) lv_label_set_text(lv_obj_get_child(q_rcal_btn, 0), LV_SYMBOL_GPS "  Calibrate upright");
+}
+static void q_rot_save(void)
+{
+    EXT_RAM_BSS_ATTR static clock_settings_t c;
+    settings_get(&c);
+    c.rot_mode = s_cfg.rot_mode;
+    c.rot_reverse = s_cfg.rot_reverse;
+    c.facedown_inv = s_cfg.facedown_inv;
+    c.rot_ref = s_cfg.rot_ref;
+    settings_set(&c);
+    ui_settings_changed();
+    q_rot_refresh();
+}
+static void q_rot_cb(lv_event_t *e)   { s_cfg.rot_mode = (s_cfg.rot_mode + 1) % (ROT_AUTO + 1); q_rot_save(); }
+static void q_rrev_cb(lv_event_t *e)  { s_cfg.rot_reverse = !s_cfg.rot_reverse; q_rot_save(); }
+static void q_fdinv_cb(lv_event_t *e) { s_cfg.facedown_inv = !s_cfg.facedown_inv; q_rot_save(); }
+static void q_rcal_cb(lv_event_t *e)
+{
+    float ang;
+    bool flat;
+    const char *msg;
+    if (!imu_get_angle(&ang, &flat)) msg = "No motion sensor";
+    else if (flat) msg = "Stand it upright first";
+    else {
+        s_cfg.rot_ref = (int16_t)lroundf(ang);
+        s_cfg.rot_mode = ROT_AUTO;
+        q_rot_save();
+        msg = LV_SYMBOL_OK "  Calibrated, Auto on";
+    }
+    lv_label_set_text(lv_obj_get_child(q_rcal_btn, 0), msg);
+    q_rcal_msg_until = esp_timer_get_time() + 3000000;
+}
+
+static void q_click_cb(lv_event_t *e)
+{
+    s_cfg.tap_click = !s_cfg.tap_click;
+    q_click_refresh();
+    EXT_RAM_BSS_ATTR static clock_settings_t c;
+    settings_get(&c);
+    c.tap_click = s_cfg.tap_click;
+    settings_set(&c);
+}
 static void q_adv_open_cb(lv_event_t *e)  { lv_obj_scroll_to_y(s_adv, 0, LV_ANIM_OFF); lv_obj_remove_flag(s_adv, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(s_adv); }
 static void q_adv_close_cb(lv_event_t *e) { lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN); }
 
@@ -1854,6 +1915,24 @@ static void create_settings_page(lv_obj_t *t)
     lv_label_set_long_mode(q_upd_lbl, LV_LABEL_LONG_DOT);
     lv_obj_set_width(q_upd_lbl, 200);
     lv_obj_set_style_text_align(q_upd_lbl, LV_TEXT_ALIGN_CENTER, 0);
+
+    lv_obj_t *rh = label(ac, &lv_font_montserrat_14, COLOR_DIM);
+    lv_label_set_text(rh, "Screen rotation: stand the clock the way you use it, then Calibrate.");
+    lv_obj_set_width(rh, LV_PCT(100));
+    lv_label_set_long_mode(rh, LV_LABEL_LONG_WRAP);
+    q_rot_btn = button(ac, "", q_rot_cb, NULL);
+    lv_obj_set_size(q_rot_btn, LV_PCT(100), 46);
+    q_rcal_btn = button(ac, "", q_rcal_cb, NULL);
+    lv_obj_set_size(q_rcal_btn, LV_PCT(100), 46);
+    q_rrev_btn = button(ac, "", q_rrev_cb, NULL);
+    lv_obj_set_size(q_rrev_btn, LV_PCT(100), 40);
+    q_fdinv_btn = button(ac, "", q_fdinv_cb, NULL);
+    lv_obj_set_size(q_fdinv_btn, LV_PCT(100), 40);
+    q_rot_refresh();
+
+    q_click_btn = button(ac, "", q_click_cb, NULL);
+    lv_obj_set_size(q_click_btn, LV_PCT(100), 46);
+    q_click_refresh();
 
     lv_obj_t *cb = button(ac, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
     lv_obj_set_size(cb, LV_PCT(100), 46);
@@ -2525,6 +2604,8 @@ static void apply_settings(void)
     bool keep_local = s_user_editing;
     uint8_t bri = s_cfg.brightness, vol = s_cfg.volume;
     settings_get(&s_cfg);
+    if (q_click_btn) q_click_refresh();
+    if (q_rot_btn) q_rot_refresh();
     if (keep_local) { s_cfg.brightness = bri; s_cfg.volume = vol; }
 
     apply_face();
@@ -3003,6 +3084,7 @@ static void tick_cb(lv_timer_t *t)
 {
     if (upd_screen_poll()) return;
     vol_buttons_poll();
+    if (q_rcal_msg_until && esp_timer_get_time() > q_rcal_msg_until) { q_rcal_msg_until = 0; q_rot_refresh(); }
     if (s_adv && alarm_is_ringing() && !lv_obj_has_flag(s_adv, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN);
     if (s_dirty) {
         s_dirty = false;

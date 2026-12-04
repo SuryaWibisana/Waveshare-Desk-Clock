@@ -8,6 +8,7 @@ Default order: **Quick settings ← Clock → Weather → World & events → Rad
 The order, which pages are shown and the start page can be changed in the dashboard (**Pages**). The clock page is always shown.
 
 ## What's new (v1.9 – v1.14)
+- **Rotation on the clock (v1.14.2):** Quick settings → Advanced settings → Rotation and **Calibrate upright**, plus a Click sound on/off switch.
 - **Smoother screen & update lock (v1.14.1):** faster firmware build, no more stutter when swiping. A full-screen progress bar locks the clock while an update installs. Tests, updates, calibration and factory reset now live in **Quick settings → Advanced settings**.
 - **On-screen tutorial (v1.14):** 8 short steps that show the buttons, pages, volume and the dashboard, with "try it" steps. Shows once after the update; replay it from Quick settings → Tutorial.
 - **Volume from the side buttons (v1.13):** hold LEFT for quieter, RIGHT for louder (the radio volume while the radio plays). The level shows big on screen. Three quick beeps mean you're at the maximum. The speaker is capped at 80 % so it doesn't crackle (v1.12.1).

@@ -218,8 +218,12 @@ void audio_alarm_ramp(bool on, int target)
 }
 
 /* true while sound plays and for a moment after (the mic should ignore it) */
+static volatile bool s_click_warm;          /* amplifier kept on briefly after a tap click */
+static volatile bool s_click_pending;       /* one click queued: further taps don't pile up */
+
 bool audio_is_playing(void)
 {
+    if (s_click_warm) return false;         /* only tap clicks: not "a sound playing" */
     return s_playing || esp_timer_get_time() < s_play_end_us;
 }
 
@@ -929,7 +933,12 @@ static void audio_task(void *arg)
     int last_key = -1;
     while (1) {
         uint8_t req = 0;
-        xQueueReceive(s_q, &req, pdMS_TO_TICKS(500));
+        static int64_t warm_until;
+        xQueueReceive(s_q, &req, pdMS_TO_TICKS(s_click_warm ? 40 : 500));
+        if (s_click_warm && req != REQ_CLICK && (req || esp_timer_get_time() > warm_until)) {
+            s_click_warm = false;                     /* idle, or a real sound: amplifier off */
+            codec_end();
+        }
 
         const clock_settings_t *cfg = settings_ro();
 
@@ -941,7 +950,27 @@ static void audio_task(void *arg)
             xSemaphoreGive(s_lock);
             continue;
         }
-        if (req == REQ_CLICK) { if (!radio_is_on()) beep(cfg->volume / 2 + 5, 2400.0f, 22); continue; }
+        if (req == REQ_CLICK) {
+            /* the amplifier stays on for 1.5 s after a click, so quick taps click at once
+               instead of each waiting for the amplifier to start and stop */
+            s_click_pending = false;
+            if (radio_is_on() || s_in_radio) continue;
+            if (!s_click_warm) {
+                if (!codec_begin(cfg->volume / 2 + 5)) continue;
+                s_click_warm = true;
+            }
+            s_abort = false;
+            static int16_t cbuf[SAMPLE_RATE * 22 / 1000];
+            const int len = (int)(sizeof(cbuf) / sizeof(cbuf[0]));
+            for (int i = 0; i < len; i++) {
+                float env = i < 40 ? i / 40.0f : (i > len - 120 ? (len - i) / 120.0f : 1.0f);
+                cbuf[i] = (int16_t)(sinf(2.0f * (float)M_PI * 2400.0f * i / SAMPLE_RATE) * env * 9000.0f);
+            }
+            int f = -1;
+            write_pcm(cbuf, len, &f);
+            warm_until = esp_timer_get_time() + 1500000;
+            continue;
+        }
         if (req == REQ_BEEP3) { if (!radio_is_on()) beeps(cfg->volume, 880.0f, 70, 3, 60); continue; }
         if (req == REQ_BEEP)  { if (!radio_is_on()) beep(cfg->volume, 880.0f, 150); continue; }
         if (req == REQ_TIMER) {
@@ -977,7 +1006,7 @@ static void send_req(uint8_t r)
 void audio_announce_now(void) { send_req(REQ_ANNOUNCE); }
 void audio_beep(void)         { send_req(REQ_BEEP); }
 void audio_beep_max(void)     { if (s_in_radio) s_mix_pos = 0; else send_req(REQ_BEEP3); }
-void audio_click(void)        { send_req(REQ_CLICK); }
+void audio_click(void)        { if (!s_click_pending) { s_click_pending = true; send_req(REQ_CLICK); } }
 void audio_timer_done(void)   { radio_stop(); send_req(REQ_TIMER); }
 
 esp_err_t audio_init(void)
