@@ -84,6 +84,7 @@ void audio_announce_now(void) { emu_sound_announce(); }
 void audio_beep(void) { emu_sound_beep(); }
 void audio_click(void) {}
 void audio_beep_max(void) { emu_sound_beep(); }
+void audio_set_beep_volume(int v) { (void)v; }
 void audio_abort(void) { emu_sound_abort(); }
 bool audio_is_playing(void) { return emu_sound_busy(); }
 void display_set_brightness(uint8_t p) { g_bri = p; }

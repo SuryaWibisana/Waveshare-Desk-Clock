@@ -172,7 +172,7 @@ static void show(lv_obj_t *o, bool on)
 
 static void tap_click_cb(lv_event_t *e)
 {
-    (void)e;
+    if (lv_obj_has_flag(lv_event_get_current_target(e), LV_OBJ_FLAG_USER_1)) return;
     if (s_cfg.tap_click && !s_night_active && !audio_is_playing() && !radio_is_on()) audio_click();
 }
 
@@ -1100,7 +1100,8 @@ static void lvl_set(lvl_ctl_t *c, int lvl)
     uint8_t v = (uint8_t)(lvl * 20);
     if (c->is_vol) {
         s_cfg.volume = v;
-        q_save_cb(q_save_timer);                   /* save now so the beep uses it */
+        q_changed();            /* saved 1 s after the last tap: a flash write stalls the beep */
+        audio_set_beep_volume(v);
         if (v >= 100) audio_beep_max();
         else if (v) audio_beep();
     } else {
@@ -1146,7 +1147,8 @@ static void vol_buttons_poll(void)
             if (lvl > LVL_STEPS) lvl = LVL_STEPS;
             uint8_t v = (uint8_t)(lvl * 20);
             s_cfg.volume = v;
-            q_save_cb(q_save_timer);
+            q_changed();
+            audio_set_beep_volume(v);
             if (v >= 100) audio_beep_max();
             else if (v) audio_beep();
         }
@@ -1206,6 +1208,7 @@ static void lvl_block(lv_obj_t *parent, const char *name, lvl_ctl_t *c, bool is_
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_ext_click_area(b, 6);
         lv_obj_add_event_cb(b, lvl_bar_cb, LV_EVENT_CLICKED, c);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_USER_1);
         c->bars[i] = b;
     }
 
@@ -1222,6 +1225,7 @@ static void lvl_block(lv_obj_t *parent, const char *name, lvl_ctl_t *c, bool is_
     const char *sym[2] = { LV_SYMBOL_MINUS, LV_SYMBOL_PLUS };
     for (int i = 0; i < 2; i++) {
         lv_obj_t *bt = button(btns, sym[i], lvl_step_cb, c);
+        lv_obj_add_flag(bt, LV_OBJ_FLAG_USER_1);    /* no tap click: the volume beep is the feedback */
         lv_obj_set_size(bt, LV_PCT(47), 50);
         lv_obj_set_style_text_font(lv_obj_get_child(bt, 0), &lv_font_montserrat_28, 0);
     }

@@ -220,6 +220,9 @@ void audio_alarm_ramp(bool on, int target)
 /* true while sound plays and for a moment after (the mic should ignore it) */
 static volatile bool s_click_warm;          /* amplifier kept on briefly after a tap click */
 static volatile bool s_click_pending;       /* one click queued: further taps don't pile up */
+static int64_t s_warm_until;                /* amplifier stays on until then (tap clicks, beeps) */
+static volatile int s_beep_vol = -1;        /* volume for the next beep, set by the UI */
+void audio_set_beep_volume(int v) { s_beep_vol = v; }
 
 bool audio_is_playing(void)
 {
@@ -777,7 +780,15 @@ static void beep(int volume, float freq, int ms) { beeps(volume, freq, ms, 1, 0)
 static void beeps(int volume, float freq, int ms, int count, int gap_ms)
 {
     static int16_t buf[256];
-    if (!codec_begin(volume)) return;
+    /* Keep the amplifier on between beeps and clicks: switching it off and on again
+       for every volume step pops and crackles. */
+    if (s_click_warm) {
+        if (!s_ramp_on) esp_codec_dev_set_out_vol(s_out, HW_VOL(volume));
+        s_abort = false;
+    } else {
+        if (!codec_begin(volume)) return;
+        s_click_warm = true;
+    }
     int bfade = -1;
     for (int k = 0; k < count; k++) {
     if (k) play_silence(gap_ms);
@@ -794,7 +805,7 @@ static void beeps(int volume, float freq, int ms, int count, int gap_ms)
         if (!write_pcm(buf, n, &bfade) && bfade <= 0) break;
     }
     }
-    codec_end();
+    s_warm_until = esp_timer_get_time() + 1500000;    /* closed by the audio task when idle */
 }
 
 void audio_alarm_cycle(const struct tm *tm, int sound, const char *file)
@@ -933,12 +944,13 @@ static void audio_task(void *arg)
     int last_key = -1;
     while (1) {
         uint8_t req = 0;
-        static int64_t warm_until;
         xQueueReceive(s_q, &req, pdMS_TO_TICKS(s_click_warm ? 40 : 500));
-        if (s_click_warm && req != REQ_CLICK && (req || esp_timer_get_time() > warm_until)) {
+        if (s_click_warm && req != REQ_CLICK && req != REQ_BEEP && req != REQ_BEEP3 &&
+            (req || esp_timer_get_time() > s_warm_until)) {
             s_click_warm = false;                     /* idle, or a real sound: amplifier off */
             codec_end();
         }
+        if (s_click_warm && !req) continue;           /* still warm: the codec (and its lock) is ours */
 
         const clock_settings_t *cfg = settings_ro();
 
@@ -968,11 +980,13 @@ static void audio_task(void *arg)
             }
             int f = -1;
             write_pcm(cbuf, len, &f);
-            warm_until = esp_timer_get_time() + 1500000;
+            s_warm_until = esp_timer_get_time() + 1500000;
             continue;
         }
-        if (req == REQ_BEEP3) { if (!radio_is_on()) beeps(cfg->volume, 880.0f, 70, 3, 60); continue; }
-        if (req == REQ_BEEP)  { if (!radio_is_on()) beep(cfg->volume, 880.0f, 150); continue; }
+        int bvol = s_beep_vol >= 0 ? s_beep_vol : cfg->volume;
+        if (req == REQ_BEEP || req == REQ_BEEP3) s_beep_vol = -1;
+        if (req == REQ_BEEP3) { if (!radio_is_on()) beeps(bvol, 880.0f, 70, 3, 60); continue; }
+        if (req == REQ_BEEP)  { if (!radio_is_on()) beep(bvol, 880.0f, 150); continue; }
         if (req == REQ_TIMER) {
             if (!alarm_is_ringing()) {
                 for (int i = 0; i < 3; i++) beep(cfg->volume < 50 ? 50 : cfg->volume, 1318.5f, 350);

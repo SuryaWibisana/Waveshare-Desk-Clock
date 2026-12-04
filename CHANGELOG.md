@@ -5,6 +5,15 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.14.3 – 2026-12-04
+
+### Fixed
+- **Crackling volume beeps:**
+  - Each volume step saved the settings to flash just before the beep. A flash write pauses the processor, so the sound buffer ran dry in the middle of the beep. The setting is now saved 1 s after the last step.
+  - Each beep switched the amplifier off and on again, often right after a tap click had switched it on. That popped and crackled. The amplifier now stays on between beeps and clicks and switches off 1.5 s later.
+  - The volume buttons no longer also play a tap click on top of their beep.
+- A rare freeze when the hourly announcement fell within 1.5 s of a tap click.
+
 ## v1.14.2 – 2026-12-04
 
 ### Added
