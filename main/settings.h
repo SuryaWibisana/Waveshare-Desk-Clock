@@ -137,6 +137,8 @@ typedef struct {
     uint8_t  sec_mark;          /* 0xC1 once the two above have their defaults */
     bool     tap_click;         /* short click sound on button taps */
     uint8_t  click_mark;        /* 0xC2 once tap_click has its default */
+    bool     tut_seen;          /* the on-screen tutorial was finished or skipped */
+    uint8_t  tut_mark;          /* 0xC3: set after v1.14 so the tutorial shows once */
 } clock_settings_t;
 
 typedef enum { FACE_DIGITAL = 0, FACE_ANALOG = 1, FACE_BIG = 2 } face_t;

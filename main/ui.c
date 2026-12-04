@@ -130,6 +130,7 @@ static volatile int s_hold_ms;              /* PWR hold hint, -1 = switching off
 void ui_pwr_short(bool was_dark) { s_pwr_short = was_dark ? 1 : 2; }
 void ui_pwr_hold(int held_ms)    { s_hold_ms = held_ms; }
 void ui_page_step(int dir)     { s_page_req += dir; }
+static int s_tut_ev[3];                      /* tutorial "try it": page changes, home presses, volume steps */
 void ui_note_activity(void)    { s_activity_us = esp_timer_get_time(); }
 
 /* ======================================================================== */
@@ -639,8 +640,8 @@ static void smooth_cb(lv_timer_t *tm_)
 static void create_clock_page(lv_obj_t *t)
 {
     c_ring = lv_arc_create(t);                      /* behind the faces: created first */
-    lv_obj_set_size(c_ring, 232, 232);
-    lv_obj_align(c_ring, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_set_size(c_ring, 196, 196);              /* clear of the status bar and the page dots */
+    lv_obj_align(c_ring, LV_ALIGN_CENTER, 0, 12);
     lv_obj_remove_style(c_ring, NULL, LV_PART_KNOB);
     lv_obj_remove_flag(c_ring, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(c_ring, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -1132,6 +1133,7 @@ static void vol_buttons_poll(void)
     int r = s_vol_req;
     if (r) {
         s_vol_req -= r;
+        s_tut_ev[2]++;
         int dir = r > 0 ? 1 : -1;
         bool radio = radio_is_on();
         if (radio) {
@@ -1471,6 +1473,150 @@ static void cal_reset_cb(lv_event_t *e)
 }
 static void q_cal_cb(lv_event_t *e) { cal_start(); }
 
+/* ---- on-screen tutorial: a card at the bottom; swipes and buttons still reach the clock ---- */
+enum { TRY_NONE, TRY_PAGE, TRY_HOME, TRY_VOL, TRY_QUICK };
+static const struct { const char *title, *text; uint8_t trial; } s_tut[] = {
+    { "Welcome!",          "This clock has 3 buttons on top and a touch screen. Let's try them. Tap Next.", TRY_NONE },
+    { "Change pages",      "Swipe left or right, or press LEFT / RIGHT.\nTry it now!", TRY_PAGE },
+    { "Back to the clock", "Press the MIDDLE button: it always brings you home.\nTry it now!", TRY_HOME },
+    { "Volume",            "Hold LEFT for quieter, RIGHT for louder. 3 beeps = maximum.\nTry it now!", TRY_VOL },
+    { "Quick settings",    "Brightness, volume, night mode, tests and updates. Swipe or press until you find it.", TRY_QUICK },
+    { "Screen & power",    "Hold MIDDLE 3 s: screen off.\nHold 6 s: shut down.\nHold LEFT + RIGHT 10 s: factory reset.", TRY_NONE },
+    { "Alarms & more",     "Open the dashboard on your phone (same Wi-Fi) for alarms, weather, radio and voices:", TRY_NONE },
+    { "All done!",         "Watch this again any time: Quick settings \xE2\x86\x92 Tutorial.", TRY_NONE },
+};
+#define TUT_N ((int)(sizeof(s_tut) / sizeof(s_tut[0])))
+static lv_obj_t *s_tut_ov, *s_tut_title, *s_tut_txt, *s_tut_num, *s_tut_qr, *s_tut_next;
+static int s_tut_i = -1, s_tut_base[3];
+static int64_t s_tut_adv_at;
+static bool s_tut_done_try;
+
+static void tut_save_seen(void)
+{
+    s_cfg.tut_seen = true;
+    EXT_RAM_BSS_ATTR static clock_settings_t c;
+    settings_get(&c);
+    c.tut_seen = true;
+    settings_set(&c);
+}
+
+static void tut_show(int i)
+{
+    s_tut_i = i;
+    s_tut_done_try = false;
+    s_tut_adv_at = 0;
+    memcpy(s_tut_base, s_tut_ev, sizeof(s_tut_base));
+    lv_label_set_text(s_tut_title, s_tut[i].title);
+    lv_label_set_text(s_tut_txt, s_tut[i].text);
+    lv_obj_set_style_text_color(s_tut_txt, lv_color_hex(0xC8CCD4), 0);
+    lv_label_set_text_fmt(s_tut_num, "%d / %d", i + 1, TUT_N);
+    lv_label_set_text(lv_obj_get_child(s_tut_next, 0), i == TUT_N - 1 ? "Done" : "Next " LV_SYMBOL_RIGHT);
+    bool qr = i == 6;
+    if (qr) {
+        net_status_t ns;
+        net_get_status(&ns);
+        char url[48];
+        snprintf(url, sizeof(url), "http://%s", ns.sta_ip[0] && strcmp(ns.sta_ip, "0.0.0.0") ? ns.sta_ip : "deskclock.local");
+        lv_qrcode_update(s_tut_qr, url, strlen(url));
+        char t[200];
+        snprintf(t, sizeof(t), "%s\n%s", s_tut[i].text, url);
+        lv_label_set_text(s_tut_txt, t);
+    }
+    if (qr) lv_obj_remove_flag(s_tut_qr, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_tut_qr, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_tut_ov, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_tut_ov);
+}
+
+static void tut_close(void)
+{
+    s_tut_i = -1;
+    lv_obj_add_flag(s_tut_ov, LV_OBJ_FLAG_HIDDEN);
+    if (!s_cfg.tut_seen) tut_save_seen();
+}
+
+static void tut_next_cb(lv_event_t *e) { if (s_tut_i + 1 < TUT_N) tut_show(s_tut_i + 1); else tut_close(); }
+static void tut_skip_cb(lv_event_t *e) { tut_close(); }
+static void tut_start(void) { goto_page(PG_CLOCK, false); tut_show(0); }
+static void q_tut_cb(lv_event_t *e) { tut_start(); }
+
+static void create_tut_overlay(void)
+{
+    s_tut_ov = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(s_tut_ov, 228, LV_SIZE_CONTENT);
+    lv_obj_align(s_tut_ov, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_set_style_bg_color(s_tut_ov, lv_color_hex(0x1A1D24), 0);
+    lv_obj_set_style_bg_opa(s_tut_ov, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_tut_ov, lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_set_style_border_width(s_tut_ov, 2, 0);
+    lv_obj_set_style_radius(s_tut_ov, 14, 0);
+    lv_obj_set_style_pad_all(s_tut_ov, 8, 0);
+    lv_obj_set_style_pad_row(s_tut_ov, 4, 0);
+    lv_obj_set_flex_flow(s_tut_ov, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_tut_ov, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(s_tut_ov, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);   /* swipes go through */
+
+    lv_obj_t *hd = box(s_tut_ov, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(hd, LV_PCT(100));
+    lv_obj_set_flex_align(hd, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(hd, LV_OBJ_FLAG_CLICKABLE);
+    s_tut_title = label(hd, &lv_font_montserrat_20, 0xFFFFFF);
+    s_tut_num = label(hd, &lv_font_montserrat_14, 0x8B92A0);
+
+    s_tut_txt = label(s_tut_ov, &lv_font_montserrat_14, 0xC8CCD4);
+    lv_obj_set_width(s_tut_txt, LV_PCT(100));
+    lv_label_set_long_mode(s_tut_txt, LV_LABEL_LONG_WRAP);
+
+    s_tut_qr = lv_qrcode_create(s_tut_ov);
+    lv_qrcode_set_size(s_tut_qr, 84);
+    lv_qrcode_set_dark_color(s_tut_qr, lv_color_black());
+    lv_qrcode_set_light_color(s_tut_qr, lv_color_white());
+    lv_obj_set_style_border_color(s_tut_qr, lv_color_white(), 0);
+    lv_obj_set_style_border_width(s_tut_qr, 4, 0);
+
+    lv_obj_t *br = box(s_tut_ov, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(br, LV_PCT(100));
+    lv_obj_set_flex_align(br, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(br, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *sk = button(br, "Skip", tut_skip_cb, NULL);
+    lv_obj_set_size(sk, 80, 40);
+    s_tut_next = button(br, "Next", tut_next_cb, NULL);
+    lv_obj_set_size(s_tut_next, 112, 40);
+    lv_obj_set_style_bg_color(s_tut_next, lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_add_flag(s_tut_ov, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* called from the main tick: auto-start once, "try it" checks, hide while an alarm rings */
+static void tut_poll(void)
+{
+    if (!s_tut_ov) return;
+    if (s_tut_i < 0) {
+        static int wait;
+        if (s_cfg.tut_seen || alarm_is_ringing() || !lv_obj_has_flag(s_wifi_ov, LV_OBJ_FLAG_HIDDEN) ||
+            !lv_obj_has_flag(s_cal_ov, LV_OBJ_FLAG_HIDDEN) || ++wait < 30) return;     /* ~3 s after start */
+        tut_start();
+        return;
+    }
+    if (alarm_is_ringing()) { lv_obj_add_flag(s_tut_ov, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(s_tut_ov, LV_OBJ_FLAG_HIDDEN);
+    int tr = s_tut[s_tut_i].trial;
+    bool ok = false;
+    if (tr == TRY_PAGE)  ok = s_tut_ev[0] != s_tut_base[0];
+    if (tr == TRY_HOME)  ok = s_tut_ev[1] != s_tut_base[1];
+    if (tr == TRY_VOL)   ok = s_tut_ev[2] != s_tut_base[2];
+    if (tr == TRY_QUICK) ok = current_page() == PG_SETTINGS;
+    if (ok && !s_tut_done_try) {
+        s_tut_done_try = true;
+        lv_label_set_text(s_tut_txt, LV_SYMBOL_OK "  Nice! That's it.");
+        lv_obj_set_style_text_color(s_tut_txt, lv_color_hex(0x3ECF8E), 0);
+        s_tut_adv_at = esp_timer_get_time() + 1500000;
+    }
+    if (s_tut_adv_at && esp_timer_get_time() > s_tut_adv_at) {
+        s_tut_adv_at = 0;
+        if (tr == TRY_QUICK) goto_page(PG_CLOCK, true);
+        tut_show(s_tut_i + 1);
+    }
+}
+
 static void create_cal_overlay(void)
 {
     s_cal_ov = lv_obj_create(lv_layer_top());
@@ -1666,6 +1812,9 @@ static void create_settings_page(lv_obj_t *t)
     lv_label_set_long_mode(q_upd_lbl, LV_LABEL_LONG_DOT);
     lv_obj_set_width(q_upd_lbl, 200);
     lv_obj_set_style_text_align(q_upd_lbl, LV_TEXT_ALIGN_CENTER, 0);
+
+    lv_obj_t *tutb = button(t, LV_SYMBOL_EYE_OPEN "  Tutorial", q_tut_cb, NULL);
+    lv_obj_set_size(tutb, LV_PCT(100), 46);
 
     lv_obj_t *cb = button(t, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
     lv_obj_set_size(cb, LV_PCT(100), 46);
@@ -1907,7 +2056,7 @@ static void create_timer_page(lv_obj_t *t)
     lv_obj_t *col = box(t, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_width(col, LV_PCT(100));
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(col, 8, 0);
+    lv_obj_set_style_pad_row(col, 5, 0);
     lv_obj_set_style_pad_hor(col, 12, 0);
     lv_obj_align(col, LV_ALIGN_TOP_MID, 0, 2);
 
@@ -1917,7 +2066,7 @@ static void create_timer_page(lv_obj_t *t)
     lv_buttonmatrix_set_button_ctrl_all(t_mode, LV_BUTTONMATRIX_CTRL_CHECKABLE);
     lv_buttonmatrix_set_one_checked(t_mode, true);
     lv_buttonmatrix_set_button_ctrl(t_mode, 0, LV_BUTTONMATRIX_CTRL_CHECKED);
-    lv_obj_set_size(t_mode, LV_PCT(100), 36);
+    lv_obj_set_size(t_mode, LV_PCT(100), 32);
     lv_obj_set_style_pad_all(t_mode, 3, 0);
     lv_obj_set_style_pad_gap(t_mode, 4, 0);
     lv_obj_set_style_bg_color(t_mode, lv_color_hex(0x181B22), 0);
@@ -2718,6 +2867,7 @@ static void clock_clicked(lv_event_t *e) { ui_show_info(); }
 
 static void tile_changed(lv_event_t *e)
 {
+    s_tut_ev[0]++;
     update_dots();
     s_last_sec = -1;
 }
@@ -2802,8 +2952,10 @@ static void tick_cb(lv_timer_t *t)
                 display_touch_offset(s_cfg.touch_dx, s_cfg.touch_dy);
             }
             goto_page(s_cfg.start_page, true);
+            s_tut_ev[1]++;
         }
     }
+    tut_poll();
     {   /* first start without Wi-Fi: show the QR setup screen once */
         static bool auto_shown;
         net_status_t ns;
@@ -2903,6 +3055,7 @@ void ui_init(void)
     update_dots();
     create_wifi_overlay();
     create_cal_overlay();
+    create_tut_overlay();
     create_hold_hint();
 
     /* created last so it sits above everything on the top layer */

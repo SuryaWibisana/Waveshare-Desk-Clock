@@ -5,6 +5,16 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.14.0 – 2026-12-04
+
+### Added
+- **On-screen tutorial:** 8 short steps in a card at the bottom of the screen: pages, the home button, volume, quick settings, screen & power, the dashboard (with a QR code to open it) and how to replay it. Three steps ask you to try it (swipe, press the middle button, hold LEFT / RIGHT) and move on by themselves when you do. **Skip** is always there.
+- It shows once after this update and after a factory reset, and any time from **Quick settings → Tutorial**. It hides while an alarm rings.
+
+### Fixed
+- The seconds ring was cut off at the top under the status bar. It's smaller now and fits between the status bar and the page dots.
+- Timer page: tighter spacing, so the Start / Reset row is fully visible without scrolling.
+
 ## v1.13.0 – 2026-12-03
 
 ### Added

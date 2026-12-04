@@ -109,6 +109,8 @@ void settings_defaults(clock_settings_t *o)
     o->sec_mark = 0xC1;
     o->tap_click = true;
     o->click_mark = 0xC2;
+    o->tut_seen = false;
+    o->tut_mark = 0xC3;
     static const world_clock_t wc[WORLD_COUNT] = {
         { "Jakarta", "<+07>-7" }, { "Tokyo", "JST-9" }, { "London", "GMT0BST,M3.5.0/1,M10.5.0" },
     };
@@ -190,6 +192,7 @@ void settings_init(void)
         if (s_cfg.brief_mark != 0xB1) { s_cfg.brief_mark = 0xB1; s_cfg.briefing = true; }   /* new setting: on */
         if (s_cfg.sec_mark != 0xC1) { s_cfg.sec_mark = 0xC1; s_cfg.smooth_sec = true; s_cfg.sec_ring = false; }
         if (s_cfg.click_mark != 0xC2) { s_cfg.click_mark = 0xC2; s_cfg.tap_click = true; }
+        if (s_cfg.tut_mark != 0xC3) { s_cfg.tut_mark = 0xC3; s_cfg.tut_seen = false; }
         if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {

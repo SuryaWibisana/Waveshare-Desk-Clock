@@ -7,7 +7,8 @@ Built for ESP-IDF 5.5.x with LVGL 9.
 Default order: **Quick settings ← Clock → Weather → World & events → Radio → Timer → Network → Sensors.**
 The order, which pages are shown and the start page can be changed in the dashboard (**Pages**). The clock page is always shown.
 
-## What's new (v1.9 – v1.13)
+## What's new (v1.9 – v1.14)
+- **On-screen tutorial (v1.14):** 8 short steps that show the buttons, pages, volume and the dashboard, with "try it" steps. Shows once after the update; replay it from Quick settings → Tutorial.
 - **Volume from the side buttons (v1.13):** hold LEFT for quieter, RIGHT for louder (the radio volume while the radio plays). The level shows big on screen. Three quick beeps mean you're at the maximum. The speaker is capped at 80 % so it doesn't crackle (v1.12.1).
 - **Smooth seconds (v1.11):** a sweeping second hand on the analog face, and an optional seconds ring around the digital faces.
 - **Updates from quick settings (v1.11):** **Check for updates** → **Install update vX.Y.Z**. The dashboard can also check GitHub and install with one tap (v1.9).
