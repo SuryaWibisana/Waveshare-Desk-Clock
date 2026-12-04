@@ -727,9 +727,11 @@ static esp_err_t h_ota(httpd_req_t *req)
             elog("Firmware update: installing v%s", d->version);
             if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) { err = "OTA begin failed"; break; }
             started = true;
+            update_upload_begin(d->version);
         }
         if (esp_ota_write(h, buf, r) != ESP_OK) { err = "Flash write failed"; break; }
         remaining -= r;
+        update_upload_progress((int)((int64_t)(req->content_len - remaining) * 100 / req->content_len));
     }
     free(buf);
 
@@ -742,6 +744,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     }
     if (started) esp_ota_abort(h);
 
+    if (update_busy()) update_upload_end(err);
     if (err) {
         ESP_LOGW(TAG, "OTA failed: %s", err);   /* (goes into the device log) */
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);

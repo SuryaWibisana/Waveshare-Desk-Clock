@@ -188,7 +188,7 @@ esp_err_t display_init(void)
     const lvgl_port_cfg_t lvgl_cfg = {
         .task_priority     = 4,
         .task_stack        = 10 * 1024,
-        .task_affinity     = -1,
+        .task_affinity     = 1,          /* own core: Wi-Fi and audio run on core 0 */
         .task_max_sleep_ms = 500,
         .timer_period_ms   = 5,
     };

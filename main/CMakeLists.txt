@@ -33,3 +33,4 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lv_mem_init" "-u lv_malloc_
 
 # third-party MP3 decoder: optimise for speed, don't fail on its warnings
 set_source_files_properties(mp3_impl.c PROPERTIES COMPILE_OPTIONS "-O2;-Wno-error;-Wno-unused-function;-Wno-unused-variable")
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)   # snprintf cutting text short is intended

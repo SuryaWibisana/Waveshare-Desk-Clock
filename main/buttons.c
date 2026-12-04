@@ -1,4 +1,5 @@
 #include "buttons.h"
+#include "update.h"
 #include "health.h"
 #include "board.h"
 #include "ui.h"
@@ -69,6 +70,8 @@ static void btn_task(void *arg)
         /* announcement / test sound: a button only silences it. Not the radio:
            there the buttons keep working (page change, screen off). */
         bool talking = !ringing && audio_is_announcing();
+        /* installing an update: everything locked except PWR held 6 s (shut down) and a ringing alarm */
+        bool locked = !ringing && update_busy();
 
         /* PWR: short = home page (or stop / silence), hold 3 s = screen off,
            hold 6 s = shut down. A hint on screen tells what releasing will do. */
@@ -90,7 +93,9 @@ static void btn_task(void *arg)
                 int held = pwr.held_ms;
                 pwr.held_ms = 0;
                 ui_pwr_hold(0);
-                if (held >= DEBOUNCE_MS && held < PWR_SHORT_MS) {
+                if (locked) {
+                    /* ignored while updating */
+                } else if (held >= DEBOUNCE_MS && held < PWR_SHORT_MS) {
                     if (ringing) alarm_stop();              /* PWR stops a ringing alarm */
                     else if (talking) audio_abort();        /* any button silences an announcement */
                     else ui_pwr_short(was_dark);            /* home page, or just wake the screen */
@@ -102,7 +107,7 @@ static void btn_task(void *arg)
 
         /* MINUS + PLUS held together 10 s: factory reset */
         bool both = gpio_get_level(PIN_BTN_MINUS) == 0 && gpio_get_level(PIN_BTN_PLUS) == 0;
-        both_ms = both ? both_ms + POLL_MS : 0;
+        both_ms = both && !locked ? both_ms + POLL_MS : 0;
         if (both_ms == RESET_HOLD_MS) {
             ESP_LOGW(TAG, "Factory reset");
             health_user_restart("Factory reset (MINUS + PLUS held 10 s)");
@@ -115,6 +120,7 @@ static void btn_task(void *arg)
         for (int k = 0; k < 2; k++) {
             int sgn = k ? 1 : -1;
             int r = poll_btn(side[k], VOL_HOLD_MS);
+            if (locked) continue;
             if (both_ms) { side[k]->held_ms = both ? side[k]->held_ms : 0; continue; }
             if (r == 1) {
                 if (ringing) alarm_snooze();          /* MINUS/PLUS snooze */

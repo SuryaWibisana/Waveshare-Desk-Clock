@@ -5,6 +5,15 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.14.1 – 2026-12-04
+
+### Changed
+- **Advanced settings:** Test announcement, Test alarm, Check for updates, Touch calibration and Factory reset moved into a new **Advanced settings** page, opened from the bottom of quick settings. Quick settings keeps Tutorial, Wi-Fi setup, Restart and Shut down.
+- **Smoother screen:** the firmware is now built for speed instead of debugging, the system timer runs at 1000 Hz (was 100), the screen refreshes up to ~50 times a second (was ~30), the draw buffers are bigger, and the screen task has its own processor core. Swiping between pages should no longer stutter.
+
+### Added
+- **"Updating" screen:** while a firmware update installs (from quick settings, the dashboard check or a .bin upload), a full-screen progress bar covers the clock. Touch and buttons are locked, and the radio and announcements stop. Holding the middle button 6 s still shuts the clock down. A ringing alarm still shows. If the update fails, the error shows for 5 s and the clock carries on with its current version.
+
 ## v1.14.0 – 2026-12-04
 
 ### Added

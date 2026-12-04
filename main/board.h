@@ -11,7 +11,7 @@
 #define LCD_V_RES           240
 #define LCD_SPI_HOST        SPI3_HOST
 #define LCD_PIXEL_CLK_HZ    (40 * 1000 * 1000)
-#define LCD_DRAW_BUF_LINES  40
+#define LCD_DRAW_BUF_LINES  48
 
 #define PIN_LCD_SCLK        GPIO_NUM_38
 #define PIN_LCD_MOSI        GPIO_NUM_39

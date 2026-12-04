@@ -15,6 +15,10 @@ typedef struct {
     char err[48];
 } update_status_t;
 void update_get(update_status_t *out);
+bool update_busy(void);                  /* a firmware update is being installed (GitHub or upload) */
+void update_upload_begin(const char *ver); /* dashboard .bin upload: shows the same "Updating" screen */
+void update_upload_progress(int pct);
+void update_upload_end(const char *err); /* NULL = OK (restart follows) */
 
 /* Voice packs from GitHub's "Voice packs" release, saved to voices/ on the card */
 #define VOICE_MAX 16

@@ -190,8 +190,9 @@ static void check(void)
 static void install(void)
 {
     if (!s_st.available) return;
-    s_st.installing = true;
+    s_st.err[0] = 0;
     s_st.progress = 0;
+    s_st.installing = true;
     elog("Update from GitHub: installing v%s", s_st.latest);
     esp_http_client_config_t hc = { .url = BASE "desk_clock_ota.bin", .crt_bundle_attach = esp_crt_bundle_attach,
                                     .timeout_ms = 20000, .max_redirection_count = 5, .buffer_size = 4096,
@@ -245,6 +246,21 @@ static void update_task(void *arg)
 void update_check_now(void) { s_req = 1; }
 void update_install(void)   { s_req = 2; }
 void update_get(update_status_t *out) { *out = s_st; }
+bool update_busy(void) { return s_st.installing; }
+void update_upload_begin(const char *ver)
+{
+    snprintf(s_st.latest, sizeof(s_st.latest), "%s", ver);
+    s_st.err[0] = 0;
+    s_st.progress = 0;
+    s_st.installing = true;
+}
+void update_upload_progress(int pct) { s_st.progress = pct; }
+void update_upload_end(const char *err)
+{
+    if (!err) { s_st.progress = 100; return; }       /* stays "installing" until the restart */
+    snprintf(s_st.err, sizeof(s_st.err), "%s", err);
+    s_st.installing = false;
+}
 
 void update_init(void)
 {

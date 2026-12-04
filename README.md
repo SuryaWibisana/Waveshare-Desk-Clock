@@ -8,10 +8,11 @@ Default order: **Quick settings ← Clock → Weather → World & events → Rad
 The order, which pages are shown and the start page can be changed in the dashboard (**Pages**). The clock page is always shown.
 
 ## What's new (v1.9 – v1.14)
+- **Smoother screen & update lock (v1.14.1):** faster firmware build, no more stutter when swiping. A full-screen progress bar locks the clock while an update installs. Tests, updates, calibration and factory reset now live in **Quick settings → Advanced settings**.
 - **On-screen tutorial (v1.14):** 8 short steps that show the buttons, pages, volume and the dashboard, with "try it" steps. Shows once after the update; replay it from Quick settings → Tutorial.
 - **Volume from the side buttons (v1.13):** hold LEFT for quieter, RIGHT for louder (the radio volume while the radio plays). The level shows big on screen. Three quick beeps mean you're at the maximum. The speaker is capped at 80 % so it doesn't crackle (v1.12.1).
 - **Smooth seconds (v1.11):** a sweeping second hand on the analog face, and an optional seconds ring around the digital faces.
-- **Updates from quick settings (v1.11):** **Check for updates** → **Install update vX.Y.Z**. The dashboard can also check GitHub and install with one tap (v1.9).
+- **Updates from quick settings (v1.11):** Quick settings → Advanced settings → **Check for updates** → **Install update vX.Y.Z**. The dashboard can also check GitHub and install with one tap (v1.9).
 - **Timers on the clock face (v1.12):** a running timer or kitchen timer shows its countdown on the clock page. The timer buttons are bigger, and taps give a short click (silent at night, can be turned off).
 - **Voice packs straight to the microSD (v1.9.1):** dashboard → Time announcement → **Get voices from GitHub**. Up to 13 packs: US/UK English, Czech and Indonesian (v1.10).
 - **Morning briefing** after you stop an alarm: weather, rain and your next event (v1.9).
@@ -46,7 +47,7 @@ The order, which pages are shown and the start page can be changed in the dashbo
 - **Web dashboard** at `http://deskclock.local` or the device IP, for every setting.
 - A **setup hotspot** opens when no Wi-Fi is configured. **Quick settings → Wi-Fi setup** shows a QR code: scan it with the phone camera to join the hotspot, and the phone opens the setup page by itself (captive portal).
 - **Quick settings → Shut down** (tap twice) and **Factory reset** (tap 3 times).
-- **Quick settings → Touch calibration** if taps land beside buttons.
+- **Quick settings → Advanced settings → Touch calibration** if taps land beside buttons.
 - **Voices (v1.8):** pick the voice in the dashboard. Voice packs (US/UK, female/male) are on the "Voice packs" release: copy them to `voices/` on the microSD card.
 - **v1.7:** radio song titles, sleep sounds (rain / sea / white noise), air quality & pollen, skip next alarm, no alarms on Hungarian holidays, shake to stop, sun & moon, 4 kitchen timers.
 - **Device log** in the dashboard: starts, crashes (with a crash report), rollbacks, Wi-Fi and every warning.

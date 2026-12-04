@@ -617,9 +617,10 @@ static void create_big(lv_obj_t *t)
 /* ---- smooth seconds: sweeping second hand (analog) and a seconds ring (digital faces) ---- */
 static lv_obj_t *c_ring;
 
+static bool s_upd_shown;
 static void smooth_cb(lv_timer_t *tm_)
 {
-    if (current_page() != PG_CLOCK || display_get_brightness() == 0) return;
+    if (s_upd_shown || current_page() != PG_CLOCK || display_get_brightness() == 0) return;
     int face = effective_face();
     bool hand = face == FACE_ANALOG && s_cfg.show_sec && s_cfg.smooth_sec;
     bool ring = face != FACE_ANALOG && s_cfg.sec_ring;
@@ -1480,7 +1481,7 @@ static const struct { const char *title, *text; uint8_t trial; } s_tut[] = {
     { "Change pages",      "Swipe left or right, or press LEFT / RIGHT.\nTry it now!", TRY_PAGE },
     { "Back to the clock", "Press the MIDDLE button: it always brings you home.\nTry it now!", TRY_HOME },
     { "Volume",            "Hold LEFT for quieter, RIGHT for louder. 3 beeps = maximum.\nTry it now!", TRY_VOL },
-    { "Quick settings",    "Brightness, volume, night mode, tests and updates. Swipe or press until you find it.", TRY_QUICK },
+    { "Quick settings",    "Brightness, volume, night mode. Tests, updates and factory reset are under Advanced settings. Find it now!", TRY_QUICK },
     { "Screen & power",    "Hold MIDDLE 3 s: screen off.\nHold 6 s: shut down.\nHold LEFT + RIGHT 10 s: factory reset.", TRY_NONE },
     { "Alarms & more",     "Open the dashboard on your phone (same Wi-Fi) for alarms, weather, radio and voices:", TRY_NONE },
     { "All done!",         "Watch this again any time: Quick settings \xE2\x86\x92 Tutorial.", TRY_NONE },
@@ -1752,6 +1753,10 @@ static lv_obj_t *q_switch_row(lv_obj_t *parent, const char *name)
     return sw;
 }
 
+static lv_obj_t *s_adv;                     /* Advanced settings sub-page */
+static void q_adv_open_cb(lv_event_t *e)  { lv_obj_scroll_to_y(s_adv, 0, LV_ANIM_OFF); lv_obj_remove_flag(s_adv, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(s_adv); }
+static void q_adv_close_cb(lv_event_t *e) { lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN); }
+
 static void create_settings_page(lv_obj_t *t)
 {
     /* the whole tile scrolls vertically; left/right swipes still change page */
@@ -1799,25 +1804,11 @@ static void create_settings_page(lv_obj_t *t)
     lv_obj_set_width(q_skip_lbl, 200);
     lv_obj_set_style_text_align(q_skip_lbl, LV_TEXT_ALIGN_CENTER, 0);
 
-    lv_obj_t *tb = button(t, LV_SYMBOL_VOLUME_MAX "  Test announcement", q_test_cb, NULL);
-    lv_obj_set_size(tb, LV_PCT(100), 46);
-
-    lv_obj_t *ab = button(t, LV_SYMBOL_BELL "  Test alarm", q_alarm_cb, NULL);
-    lv_obj_set_size(ab, LV_PCT(100), 46);
-
-    q_upd_btn = button(t, "", q_upd_cb, NULL);
-    lv_obj_set_size(q_upd_btn, LV_PCT(100), 46);
-    lv_obj_set_style_bg_color(q_upd_btn, lv_color_hex(0x1E6B3A), 0);
-    q_upd_lbl = lv_obj_get_child(q_upd_btn, 0);
-    lv_label_set_long_mode(q_upd_lbl, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(q_upd_lbl, 200);
-    lv_obj_set_style_text_align(q_upd_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *advb = button(t, LV_SYMBOL_SETTINGS "  Advanced settings  " LV_SYMBOL_RIGHT, q_adv_open_cb, NULL);
+    lv_obj_set_size(advb, LV_PCT(100), 46);
 
     lv_obj_t *tutb = button(t, LV_SYMBOL_EYE_OPEN "  Tutorial", q_tut_cb, NULL);
     lv_obj_set_size(tutb, LV_PCT(100), 46);
-
-    lv_obj_t *cb = button(t, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
-    lv_obj_set_size(cb, LV_PCT(100), 46);
 
     lv_obj_t *wb = button(t, LV_SYMBOL_WIFI "  Wi-Fi setup", q_wifi_cb, NULL);
     lv_obj_set_size(wb, LV_PCT(100), 46);
@@ -1834,12 +1825,50 @@ static void create_settings_page(lv_obj_t *t)
     lv_obj_set_style_bg_color(ob, lv_color_hex(0x5A1F1F), 0);
     q_off.lbl = lv_obj_get_child(ob, 0);
 
+    /* Advanced settings: a full-screen sub-page over the quick settings */
+    s_adv = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_adv);
+    lv_obj_set_size(s_adv, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_adv, lv_color_hex(0x0F1115), 0);
+    lv_obj_set_style_bg_opa(s_adv, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_adv, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_flow(s_adv, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_adv, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(s_adv, 10, 0);
+    lv_obj_set_style_pad_row(s_adv, 8, 0);
+    lv_obj_set_scroll_dir(s_adv, LV_DIR_VER);
+    lv_obj_t *ac = s_adv;
+    lv_obj_t *back = button(ac, LV_SYMBOL_LEFT "  Advanced settings", q_adv_close_cb, NULL);
+    lv_obj_set_size(back, LV_PCT(100), 40);
+    lv_obj_set_style_bg_color(back, lv_color_hex(0x181B22), 0);
+    lv_obj_t *tb = button(ac, LV_SYMBOL_VOLUME_MAX "  Test announcement", q_test_cb, NULL);
+    lv_obj_set_size(tb, LV_PCT(100), 46);
+
+    lv_obj_t *ab = button(ac, LV_SYMBOL_BELL "  Test alarm", q_alarm_cb, NULL);
+    lv_obj_set_size(ab, LV_PCT(100), 46);
+
+    q_upd_btn = button(ac, "", q_upd_cb, NULL);
+    lv_obj_set_size(q_upd_btn, LV_PCT(100), 46);
+    lv_obj_set_style_bg_color(q_upd_btn, lv_color_hex(0x1E6B3A), 0);
+    q_upd_lbl = lv_obj_get_child(q_upd_btn, 0);
+    lv_label_set_long_mode(q_upd_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(q_upd_lbl, 200);
+    lv_obj_set_style_text_align(q_upd_lbl, LV_TEXT_ALIGN_CENTER, 0);
+
+    lv_obj_t *cb = button(ac, LV_SYMBOL_EDIT "  Touch calibration", q_cal_cb, NULL);
+    lv_obj_set_size(cb, LV_PCT(100), 46);
+
     q_reset.base = LV_SYMBOL_TRASH "  Factory reset";
     q_reset.taps_needed = 3;
-    lv_obj_t *fb = button(t, q_reset.base, q_confirm_cb, &q_reset);
+    lv_obj_t *fb = button(ac, q_reset.base, q_confirm_cb, &q_reset);
     lv_obj_set_size(fb, LV_PCT(100), 46);
     lv_obj_set_style_bg_color(fb, lv_color_hex(0x8C1C1C), 0);
     q_reset.lbl = lv_obj_get_child(fb, 0);
+
+    lv_obj_t *pad = lv_obj_create(ac);                /* room to scroll the last button clear */
+    lv_obj_remove_style_all(pad);
+    lv_obj_set_size(pad, 10, 8);
+    lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *ver = label(t, &lv_font_montserrat_14, COLOR_DIM);
     lv_label_set_text_fmt(ver, "Desk Clock v%s", esp_app_get_description()->version);
@@ -2892,9 +2921,89 @@ static void any_press(lv_event_t *e)
     if (!alarm_is_ringing() && audio_is_announcing()) audio_abort();   /* a tap silences an announcement */
 }
 
+/* ---- "Updating" screen: covers everything and takes all touches while firmware installs ---- */
+static lv_obj_t *s_upd_ov, *s_upd_title, *s_upd_bar, *s_upd_pct, *s_upd_note;
+static int64_t s_upd_err_until;
+
+static void create_upd_overlay(void)
+{
+    s_upd_ov = lv_obj_create(lv_layer_sys());          /* above the tutorial and every other overlay */
+    lv_obj_remove_style_all(s_upd_ov);
+    lv_obj_set_size(s_upd_ov, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_upd_ov, lv_color_hex(0x0F1115), 0);
+    lv_obj_set_style_bg_opa(s_upd_ov, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_upd_ov, LV_OBJ_FLAG_CLICKABLE);    /* swallows touches */
+    lv_obj_remove_flag(s_upd_ov, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *ic = label(s_upd_ov, &lv_font_montserrat_48, COLOR_ACCENT);
+    lv_label_set_text(ic, LV_SYMBOL_REFRESH);
+    lv_obj_align(ic, LV_ALIGN_TOP_MID, 0, 28);
+    s_upd_title = label(s_upd_ov, &lv_font_montserrat_20, 0xFFFFFF);
+    lv_obj_align(s_upd_title, LV_ALIGN_TOP_MID, 0, 92);
+    s_upd_bar = lv_bar_create(s_upd_ov);
+    lv_obj_set_size(s_upd_bar, 190, 14);
+    lv_obj_align(s_upd_bar, LV_ALIGN_TOP_MID, 0, 130);
+    lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(0x262A33), 0);
+    lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR);
+    s_upd_pct = label(s_upd_ov, &lv_font_montserrat_20, 0xFFFFFF);
+    lv_obj_align(s_upd_pct, LV_ALIGN_TOP_MID, 0, 152);
+    s_upd_note = label(s_upd_ov, &lv_font_montserrat_14, 0x8B92A0);
+    lv_obj_set_width(s_upd_note, 210);
+    lv_obj_set_style_text_align(s_upd_note, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_upd_note, LV_LABEL_LONG_WRAP);
+    lv_obj_align(s_upd_note, LV_ALIGN_TOP_MID, 0, 186);
+    lv_obj_add_flag(s_upd_ov, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* true = the update screen is up: the rest of the tick is skipped, so the CPU goes to the update */
+static bool upd_screen_poll(void)
+{
+    if (!s_upd_ov) return false;
+    update_status_t u;
+    update_get(&u);
+    int64_t now = esp_timer_get_time();
+    if (u.installing && !alarm_is_ringing()) {
+        if (!s_upd_shown) {
+            s_upd_shown = true;
+            s_upd_err_until = 0;
+            if (radio_is_on()) radio_stop();
+            audio_abort();
+            s_screen_off = false;
+            lv_obj_set_style_text_color(s_upd_note, lv_color_hex(0x8B92A0), 0);
+            lv_label_set_text(s_upd_note, "Don't unplug the clock.\nIt restarts by itself.");
+            lv_obj_remove_flag(s_upd_ov, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (u.latest[0]) lv_label_set_text_fmt(s_upd_title, "Updating to v%s", u.latest);
+        else lv_label_set_text(s_upd_title, "Updating...");
+        lv_bar_set_value(s_upd_bar, u.progress, LV_ANIM_OFF);
+        lv_label_set_text_fmt(s_upd_pct, "%d %%", u.progress);
+        uint8_t b = s_cfg.brightness < 30 ? 30 : s_cfg.brightness;
+        if (display_get_brightness() != b) display_set_brightness(b);
+        return true;
+    }
+    if (s_upd_shown) {                                   /* finished without a restart: it failed */
+        s_upd_shown = false;
+        if (u.err[0] && !alarm_is_ringing()) {
+            lv_label_set_text(s_upd_title, "Update failed");
+            lv_obj_set_style_text_color(s_upd_note, lv_color_hex(COLOR_WARN), 0);
+            lv_label_set_text_fmt(s_upd_note, "%s\nThe clock keeps its current version.", u.err);
+            s_upd_err_until = now + 5000000;
+            return true;
+        }
+        lv_obj_add_flag(s_upd_ov, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_upd_err_until) {
+        if (now < s_upd_err_until && !alarm_is_ringing()) return true;
+        s_upd_err_until = 0;
+        lv_obj_add_flag(s_upd_ov, LV_OBJ_FLAG_HIDDEN);
+    }
+    return false;
+}
+
 static void tick_cb(lv_timer_t *t)
 {
+    if (upd_screen_poll()) return;
     vol_buttons_poll();
+    if (s_adv && alarm_is_ringing() && !lv_obj_has_flag(s_adv, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN);
     if (s_dirty) {
         s_dirty = false;
         apply_settings();
@@ -2952,6 +3061,7 @@ static void tick_cb(lv_timer_t *t)
                 display_touch_offset(s_cfg.touch_dx, s_cfg.touch_dy);
             }
             goto_page(s_cfg.start_page, true);
+            if (s_adv) lv_obj_add_flag(s_adv, LV_OBJ_FLAG_HIDDEN);
             s_tut_ev[1]++;
         }
     }
@@ -3056,6 +3166,7 @@ void ui_init(void)
     create_wifi_overlay();
     create_cal_overlay();
     create_tut_overlay();
+    create_upd_overlay();
     create_hold_hint();
 
     /* created last so it sits above everything on the top layer */

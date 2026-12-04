@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "update.h"
 #include "esp_attr.h"
 #include "board.h"
 #include "display.h"
@@ -963,7 +964,7 @@ static void audio_task(void *arg)
         int key = tm.tm_yday * 1440 + tm.tm_hour * 60 + tm.tm_min;
         if (key != last_key && tm.tm_sec < 5 && is_due(tm.tm_hour, tm.tm_min, cfg)) {
             last_key = key;
-            if (!cfg->ann_mute && !is_quiet(tm.tm_hour, cfg) && !alarm_is_ringing()) announce(&tm, cfg);
+            if (!cfg->ann_mute && !is_quiet(tm.tm_hour, cfg) && !alarm_is_ringing() && !update_busy()) announce(&tm, cfg);
         }
     }
 }
