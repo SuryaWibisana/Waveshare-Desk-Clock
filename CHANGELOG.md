@@ -5,6 +5,12 @@ Versions before 1.3.0 had no version number inside the firmware; they are number
 
 ---
 
+## v1.14.4 – 2026-12-06
+
+### Fixed
+- **Rock Radio didn't play.** Its stream was set to one fixed StreamTheWorld server (27823…), which no longer carries it (the station is now on 22733…). The clock now uses StreamTheWorld's redirect service, which always points to a working server. Saved stations are switched over automatically, and any StreamTheWorld address you add in the dashboard is treated the same way.
+- Long redirect addresses with tokens were cut short. The radio now accepts them.
+
 ## v1.14.3 – 2026-12-04
 
 ### Fixed

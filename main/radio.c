@@ -95,7 +95,7 @@ static void set_err(const char *m)
 /* Plain HTTP/1.0 over esp_transport: icecast / shoutcast streams have no
    Content-Length (esp_http_client stops reading such a body right away)
    and some answer "ICY 200 OK". */
-typedef struct { bool tls; char host[64]; int port; char path[128]; } url_t;
+typedef struct { bool tls; char host[64]; int port; char path[320]; } url_t;   /* redirects carry long tokens */
 
 static bool parse_url(const char *u, url_t *o)
 {
@@ -146,8 +146,20 @@ static bool stream_once(uint32_t gen, const char *start_url, uint8_t *buf)
 {
     EXT_RAM_BSS_ATTR static url_t u;                          /* single radio task: static is fine */
     EXT_RAM_BSS_ATTR static char head[1024];
-    EXT_RAM_BSS_ATTR static char url[160];
+    EXT_RAM_BSS_ATTR static char url[384];
     snprintf(url, sizeof(url), "%s", start_url);
+    /* StreamTheWorld's numbered servers (12345.live.streamtheworld.com) change over time.
+       Their redirect service always points at a live one, so go through it instead. */
+    const char *stw = strstr(url, ".live.streamtheworld.com");
+    if (stw) {
+        const char *path = strchr(stw, '/');
+        const char *mount = path ? strrchr(path, '/') + 1 : NULL;
+        if (mount && *mount) {
+            char m[96];
+            snprintf(m, sizeof(m), "%.*s", (int)strcspn(mount, "?"), mount);
+            snprintf(url, sizeof(url), "https://playerservices.streamtheworld.com/api/livestream-redirect/%s", m);
+        }
+    }
 
     for (int hop = 0; hop < 5; hop++) {
         if (!parse_url(url, &u)) { set_err("Bad station address"); return false; }

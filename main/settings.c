@@ -94,7 +94,7 @@ void settings_defaults(clock_settings_t *o)
     o->speak_weather = 0;
     o->scr_timeout = 0;
     strcpy(o->stations[0].name, "Rock Radio");
-    strcpy(o->stations[0].url, "https://27823.live.streamtheworld.com:443/ROCK_RADIO_128.mp3");
+    strcpy(o->stations[0].url, "https://playerservices.streamtheworld.com/api/livestream-redirect/ROCK_RADIO_128.mp3");
     strcpy(o->stations[1].name, "Radio Blanik");
     strcpy(o->stations[1].url, "https://ice.abradio.cz/blanikfm128.mp3");
     o->radio_last = 0;
@@ -193,6 +193,10 @@ void settings_init(void)
         if (s_cfg.sec_mark != 0xC1) { s_cfg.sec_mark = 0xC1; s_cfg.smooth_sec = true; s_cfg.sec_ring = false; }
         if (s_cfg.click_mark != 0xC2) { s_cfg.click_mark = 0xC2; s_cfg.tap_click = true; }
         if (s_cfg.tut_mark != 0xC3) { s_cfg.tut_mark = 0xC3; s_cfg.tut_seen = false; }
+        /* Rock Radio's old fixed server (27823...) went away: use the redirect address */
+        for (int i = 0; i < RADIO_COUNT; i++)
+            if (strstr(s_cfg.stations[i].url, "27823.live.streamtheworld.com"))
+                strcpy(s_cfg.stations[i].url, "https://playerservices.streamtheworld.com/api/livestream-redirect/ROCK_RADIO_128.mp3");
         if (s_cfg.touch_dy < -40 || s_cfg.touch_dy > 40) s_cfg.touch_dy = 0;
         fix_pages(&s_cfg);
     } else {
