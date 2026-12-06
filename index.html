@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Clock emulator</title>
+<style>
+  :root { --bg:#0e1116; --card:#171b22; --line:#2a2f3a; --fg:#e8eaee; --dim:#8a93a3; --acc:#4da3ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px system-ui, sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:20px; display:flex; flex-wrap:wrap; gap:28px; justify-content:center; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:16px; }
+  .device { background:#f4f4f2; border-radius:36px; padding:36px 36px 22px; box-shadow:0 10px 40px #0008; }
+  canvas { display:block; width:min(480px, 78vw); height:min(480px, 78vw); background:#000; border-radius:6px;
+           touch-action:none; image-rendering:auto; cursor:pointer; }
+  .btns { display:flex; justify-content:center; gap:18px; margin-top:18px; }
+  .btns button { width:86px; padding:10px 0; border-radius:20px; border:1px solid #c9c9c6; background:#e6e6e3;
+                 font-weight:600; color:#333; cursor:pointer; user-select:none; }
+  .btns button:active { background:#d4d4d0; }
+  .panel { flex:1; min-width:260px; max-width:360px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:14px; margin:0 0 10px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; }
+  label { display:flex; align-items:center; gap:10px; margin:8px 0; }
+  input[type=range] { flex:1; }
+  select, .card button { background:#0f1218; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
+  .card button { cursor:pointer; }
+  .hint { color:var(--dim); font-size:12.5px; line-height:1.45; }
+  #pwrhint { height:18px; text-align:center; color:#666; font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Desk Clock emulator</h1>
+    <div class="sub">The clock's real screen code, running in your browser. <span id="ver"></span></div>
+    <div class="device">
+      <canvas id="scr" width="240" height="240"></canvas>
+      <div class="btns">
+        <button id="b_minus">MINUS</button>
+        <button id="b_pwr">PWR</button>
+        <button id="b_plus">PLUS</button>
+      </div>
+      <div id="pwrhint">PWR: click = home · hold 3 s = screen off</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="card">
+      <h2>Pretend</h2>
+      <label>Battery <input type="range" id="bat" min="0" max="100" value="82"><span id="batv">82%</span></label>
+      <label><input type="checkbox" id="onbat"> Running on battery</label>
+      <label><input type="checkbox" id="chg"> Charging</label>
+      <label><input type="checkbox" id="wifi" checked> Wi-Fi connected (off = time not synced)</label>
+      <label>Rain <select id="rain"><option value="-2">none</option><option value="20" selected>in 20 min</option><option value="-1">raining now</option></select></label>
+      <label><input type="checkbox" id="radio"> Radio playing</label>
+      <label><input type="checkbox" id="face"> Lying face down</label>
+      <button id="ring">⏰ Ring the alarm</button>
+      <button id="snd">🔇 Sound is off – click to turn on</button>
+    </div>
+    <div class="card hint">
+      Drag on the screen to swipe, click to tap. Weather and sensors are sample data, and
+      settings aren't saved. Sound: the real voice and chime, beeps, sleep sounds and the radio
+      stations (streamed by your browser) – turn it on with the button above. Use it to check how screens
+      look and behave before installing a new version on the clock.
+    </div>
+  </div>
+</main>
+<script>
+/* ---- sound: what the clock's speaker would play ---- */
+const EmuSound = (() => {
+  let ac = null, voice = null, gainNode = null, queue = null, busyUntil = 0, radioEl = null, noiseSrc = null, noiseGain = null;
+  const R = 16000;
+  fetch("voice.pcm").then(r => r.arrayBuffer()).then(b => { voice = new Int16Array(b); }).catch(() => {});
+  function ctx() { if (!ac) { ac = new AudioContext(); gainNode = ac.createGain(); gainNode.connect(ac.destination); } return ac; }
+  const vol = v => Math.pow(Math.max(0, Math.min(100, v)) / 100, 1.6);
+  function buf(samples) { const b = ctx().createBuffer(1, samples.length, R); b.copyToChannel(samples, 0); return b; }
+  function clip(off, len) { const s = new Float32Array(len / 2), i0 = off / 2; for (let i = 0; i < s.length; i++) s[i] = voice[i0 + i] / 32768; return s; }
+  function tone(freqs, noteS, env) {
+    const n = Math.round(noteS * R), out = new Float32Array(n * freqs.length);
+    freqs.forEach((f, k) => { for (let i = 0; i < n; i++) { const t = i / R, ph = 2 * Math.PI * f * t;
+      out[k * n + i] = env(t, i, n) * (Math.sin(ph) + 0.3 * Math.sin(2 * ph) + 0.1 * Math.sin(3 * ph)) * 0.28; } });
+    return out;
+  }
+  const chimeS = () => tone([1318.5, 1046.5], 0.55, (t, i) => Math.exp(-5 * t) * (i < 80 ? i / 80 : 1));
+  const beepS = () => { const n = Math.round(0.15 * R), o = new Float32Array(n);
+    for (let i = 0; i < n; i++) o[i] = Math.sin(2 * Math.PI * 880 * i / R) * (i < 160 ? i / 160 : i > n - 400 ? (n - i) / 400 : 1) * 0.28; return o; };
+  function schedule(parts, v, kind) {           /* parts: Float32Array or silence ms */
+    abort();
+    const c = ctx(); c.resume();
+    const g = c.createGain(); g.gain.value = vol(v); g.connect(gainNode);
+    let t = c.currentTime + 0.05; const srcs = [];
+    for (const p of parts) {
+      if (typeof p === "number") { t += p / 1000; continue; }
+      const s = c.createBufferSource(); s.buffer = buf(p); s.connect(g); s.start(t); srcs.push(s); t += p.length / R;
+    }
+    queue = { srcs, g, kind }; busyUntil = performance.now() + (t - c.currentTime) * 1000;
+    if (kind === 1) setTimeout(() => { if (queue && queue.kind === 1 && Module._emu_alarm_cycle) Module._emu_alarm_cycle(); }, (t - c.currentTime) * 1000);
+  }
+  function abort() { if (queue) { queue.srcs.forEach(s => { try { s.stop(); } catch (e) {} }); queue.g.disconnect(); queue = null; } busyUntil = 0; }
+  function noise(kind) {                           /* rain (pink), sea (brown in waves), white */
+    const c = ctx(), n = c.sampleRate * 10, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,br=0,lp=0;
+    for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; let v;
+      if (kind === 0) { b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759; b2=0.969*b2+w*0.153852; b3=0.8665*b3+w*0.3104856;
+        b4=0.55*b4+w*0.5329522; b5=-0.7616*b5-w*0.016898; v=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.09; b6=w*0.115926; lp+=(v-lp)*0.6; v=lp; }
+      else if (kind === 1) { br=(br+0.02*w)/1.02; v=br*3.2*(0.25+0.75*(0.5-0.5*Math.cos(2*Math.PI*i/n))); }
+      else v = w * 0.16;
+      d[i] = v; }
+    const s = c.createBufferSource(); s.buffer = b; s.loop = true; return s;
+  }
+  return {
+    play(ptr, count, v, kind) {
+      if (!voice) return;
+      const p = ptr >> 2, H = Module.HEAP32, parts = [];
+      for (let i = 0; i < count; i++) { const a = H[p + 2 * i], l = H[p + 2 * i + 1];
+        parts.push(a === -1 ? l : a === -2 ? chimeS() : clip(a, l)); }
+      schedule(parts, v, kind);
+    },
+    beep(v, times) { const parts = []; for (let i = 0; i < times; i++) { parts.push(beepS()); parts.push(250); } schedule(parts, v, 0); },
+    abort,
+    busy() { return performance.now() < busyUntil; },
+    radio(url, kind, v) {
+      if (radioEl) { radioEl.pause(); radioEl.src = ""; radioEl = null; }
+      if (noiseSrc) { noiseSrc.stop(); noiseSrc = null; }
+      if (url) { radioEl = new Audio(url); radioEl.volume = vol(v); radioEl.play().catch(() => {}); }
+      else if (kind >= 0) { const c = ctx(); c.resume(); noiseGain = c.createGain(); noiseGain.gain.value = vol(v);
+        noiseSrc = noise(kind); noiseSrc.connect(noiseGain); noiseGain.connect(gainNode); noiseSrc.start(); }
+    },
+    radioVol(v) { if (radioEl) radioEl.volume = vol(v); if (noiseGain) noiseGain.gain.value = vol(v); },
+    enable() { ctx().resume(); },
+    on() { return ac && ac.state === "running"; },
+  };
+})();
+window.EmuSound = EmuSound;
+var Module = {
+  onRuntimeInitialized() {
+    const cv = document.getElementById("scr"), ctx = cv.getContext("2d");
+    const img = ctx.createImageData(240, 240), px = img.data;
+    let off = false;                       /* "shut down": black until PWR starts it again */
+    function draw() {
+      const p = Module._emu_fb() >> 1, h = Module.HEAPU16;
+      for (let i = 0, j = 0; i < 57600; i++, j += 4) {
+        const v = h[p + i];
+        px[j] = (v >> 11) * 255 / 31; px[j + 1] = ((v >> 5) & 63) * 255 / 63; px[j + 2] = (v & 31) * 255 / 31; px[j + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      /* backlight: 0 = off (black), like the real screen */
+      const b = off ? 0 : Module._emu_bri();
+      cv.style.filter = b <= 0 ? "brightness(0)" : `brightness(${Math.min(1, 0.35 + b / 100 * 0.75)})`;
+      requestAnimationFrame(draw);
+    }
+    draw();
+    const pos = e => { const r = cv.getBoundingClientRect();
+      return [Math.max(0, Math.min(239, (e.clientX - r.left) * 240 / r.width | 0)), Math.max(0, Math.min(239, (e.clientY - r.top) * 240 / r.height | 0))]; };
+    let down = false;
+    cv.addEventListener("pointerdown", e => { down = true; cv.setPointerCapture(e.pointerId); Module._emu_touch(...pos(e), 1); });
+    cv.addEventListener("pointermove", e => { if (down) Module._emu_touch(...pos(e), 1); });
+    const up = e => { if (!down) return; down = false; Module._emu_touch(...pos(e), 0); };
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+
+    const $ = id => document.getElementById(id);
+    $("b_minus").onclick = () => Module._emu_button(0);
+    $("b_plus").onclick = () => Module._emu_button(2);
+    /* PWR like on the clock: short = home, hold 3 s = screen off, hold 6 s = shut down,
+       with the hint box from 1 s on */
+    let t0 = 0, timer = null, done = false;
+    const HINT = "PWR: click = home · hold 3 s = screen off · hold 6 s = shut down";
+    $("b_pwr").onpointerdown = e => {
+      $("b_pwr").setPointerCapture(e.pointerId);
+      if (off) { location.reload(); return; }             /* switched off: PWR starts it again */
+      t0 = Date.now(); done = false;
+      timer = setInterval(() => {
+        const ms = Date.now() - t0;
+        if (ms >= 1000 && !done) Module._emu_pwr_hold(ms);
+        if (ms >= 6000 && !done) {                         /* shut down */
+          done = true; clearInterval(timer);
+          Module._emu_pwr_hold(-1);
+          setTimeout(() => { Module._emu_pwr_hold(0); off = true; $("pwrhint").textContent = "Switched off – press PWR to start"; }, 600);
+        }
+      }, 50);
+    };
+    $("b_pwr").onpointerup = $("b_pwr").onpointercancel = () => {
+      if (!timer) return;
+      clearInterval(timer); timer = null;
+      if (done || off) return;
+      const ms = Date.now() - t0;
+      Module._emu_pwr_hold(0);
+      if (ms < 1000) Module._emu_button(1);
+      else if (ms >= 3000) Module._emu_button(3);         /* screen off */
+      $("pwrhint").textContent = HINT;
+    };
+    $("pwrhint").textContent = HINT;
+
+    $("bat").oninput = e => { $("batv").textContent = e.target.value + "%"; Module._emu_set(0, +e.target.value); };
+    $("onbat").onchange = e => Module._emu_set(2, e.target.checked ? 1 : 0);
+    $("chg").onchange = e => Module._emu_set(1, e.target.checked ? 1 : 0);
+    $("wifi").onchange = e => Module._emu_set(3, e.target.checked ? 1 : 0);
+    $("rain").onchange = e => Module._emu_set(4, +e.target.value);
+    $("radio").onchange = e => Module._emu_set(7, e.target.checked ? 1 : 0);
+    $("face").onchange = e => Module._emu_set(6, e.target.checked ? 1 : 0);
+    $("ring").onclick = () => { EmuSound.enable(); Module._emu_set(5, 1); };
+    const sndLabel = () => $("snd").textContent = EmuSound.on() ? "🔊 Sound is on" : "🔇 Sound is off – click to turn on";
+    $("snd").onclick = () => { EmuSound.enable(); setTimeout(sndLabel, 200); };
+    document.addEventListener("pointerdown", () => { EmuSound.enable(); setTimeout(sndLabel, 200); }, { once: true });
+  }
+};
+fetch("version.txt").then(r => r.ok ? r.text() : "").then(t => { if (t) document.getElementById("ver").textContent = "Firmware v" + t.trim(); }).catch(() => {});
+</script>
+<script src="emu.js"></script>
+</body>
+</html>
